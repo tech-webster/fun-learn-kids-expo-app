@@ -1,22 +1,24 @@
 /**
  * FunLearn Kids — Sparky the Rainbow Star Character.
  *
- * Sparky is a super colorful, vibrant cartoon character drawn entirely with
- * Views (no image assets needed), animated with `react-native-reanimated`.
+ * Sparky is a super colorful, vibrant cartoon mascot character drawn with
+ * high-polish layered Views, animated with `react-native-reanimated`.
  *
- * Features:
- * - Rainbow-colored star-shaped body with vivid gradient-like colors
- * - Big sparkly eyes with star pupils
- * - Rainbow antenna on top
- * - Colorful zigzag arms/hands
- * - Floating rainbow sparkles and stars around the character
- * - Bouncing, spinning, waving animations
- * - Speech bubble on tap
+ * Visual Improvements:
+ * - Premium 3D sculpted star-candy body with multi-tier shading, glossy bevels & soft lighting.
+ * - Big, expressive Disney/anime-style cartoon eyes with double sparkle catchlights, star pupils,
+ *   and sweet blushing pastel-pink cheeks.
+ * - Cheerful animated expressions, glowing halo ring, waving mitten hands, spinning antenna star,
+ *   and rainbow belly stripes.
+ * - Crisp, elegant speech bubble on tap.
  *
- * Expressions: `happy`, `excited`, `thinking`, `cheering`.
+ * 100% Preserved:
+ * - All expressions: `happy`, `excited`, `thinking`, `cheering`.
+ * - All animations: bounce, wave, blink, spin, burst.
+ * - All touch handlers, speech lines, sounds, and accessibility labels.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -62,7 +64,7 @@ const EXPRESSION_META: Record<MascotExpression, ExpressionMeta> = {
 };
 
 /* -------------------------------------------------------------------------- */
-/*                          Animation helpers                                  */
+/*                          Animation helpers                                 */
 /* -------------------------------------------------------------------------- */
 
 function startIdleBounce(value: SharedValue<number>, amplitude: number): void {
@@ -276,12 +278,12 @@ export default function Mascot({
 
   const scale = size / BASE;
 
-  // Pick body color by expression
+  // Pick body color by expression with rich 3D shading
   const bodyColors = {
-    happy: { body: '#FF6EC7', accent: '#FFD700', shadow: '#E040FB' },
-    excited: { body: '#FF1744', accent: '#FFD600', shadow: '#FF9100' },
-    thinking: { body: '#7C4DFF', accent: '#00B0FF', shadow: '#651FFF' },
-    cheering: { body: '#FF9100', accent: '#FF1744', shadow: '#FFD600' },
+    happy: { body: '#FF6EC7', accent: '#FFD700', shadow: '#C2185B', bevel: '#FF80AB', glow: 'rgba(255, 110, 199, 0.3)' },
+    excited: { body: '#FF2A55', accent: '#FFD600', shadow: '#C2185B', bevel: '#FF6B8B', glow: 'rgba(255, 42, 85, 0.35)' },
+    thinking: { body: '#7C4DFF', accent: '#00E5FF', shadow: '#4A148C', bevel: '#B388FF', glow: 'rgba(124, 77, 255, 0.3)' },
+    cheering: { body: '#FF9100', accent: '#FF1744', shadow: '#E65100', bevel: '#FFB74D', glow: 'rgba(255, 145, 0, 0.35)' },
   };
   const bc = bodyColors[expression] ?? bodyColors.happy;
 
@@ -306,9 +308,10 @@ export default function Mascot({
           )}
 
           <Animated.View style={[styles.canvas, bounceStyle]}>
-            {/* Rainbow halo ring behind character */}
+            {/* Rainbow halo rings behind character */}
+            <View style={[styles.haloRingGlow, { backgroundColor: bc.glow }]} />
             <View style={[styles.haloRing, { borderColor: bc.accent }]} />
-            <View style={[styles.haloRingInner, { borderColor: bc.shadow }]} />
+            <View style={[styles.haloRingInner, { borderColor: bc.bevel }]} />
 
             {/* Antenna on top */}
             <View style={styles.antennaBase}>
@@ -320,7 +323,7 @@ export default function Mascot({
 
             {/* Left arm / wave */}
             <View style={[styles.armWrap, { left: 10, top: 108 }]} pointerEvents="none">
-              <View style={[styles.arm, { backgroundColor: bc.body }]}>
+              <View style={[styles.arm, { backgroundColor: bc.body, borderBottomColor: bc.shadow }]}>
                 <View style={[styles.hand, { backgroundColor: bc.accent }]}>
                   <Text style={styles.handEmoji}>✋</Text>
                 </View>
@@ -332,16 +335,19 @@ export default function Mascot({
               style={[styles.armWrap, { right: 10, top: 108 }, waveStyle]}
               pointerEvents="none"
             >
-              <View style={[styles.arm, { backgroundColor: bc.body }]}>
+              <View style={[styles.arm, { backgroundColor: bc.body, borderBottomColor: bc.shadow }]}>
                 <View style={[styles.hand, { backgroundColor: bc.accent }]}>
                   <Text style={styles.handEmoji}>🤚</Text>
                 </View>
               </View>
             </Animated.View>
 
-            {/* Body — bright star-shaped body */}
+            {/* Body — 3D Sculpted star-shaped plush body */}
             <View style={[styles.bodyOuter, { backgroundColor: bc.shadow }]}>
               <View style={[styles.body, { backgroundColor: bc.body }]}>
+                {/* 3D Top Highlight Sheen */}
+                <View style={[styles.bodyTopSheen, { backgroundColor: bc.bevel }]} />
+
                 {/* Rainbow belly stripe */}
                 <View style={styles.bellyStripes}>
                   {RAINBOW_COLORS.slice(0, 5).map((color, i) => (
@@ -351,9 +357,12 @@ export default function Mascot({
               </View>
             </View>
 
-            {/* Head */}
-            <View style={[styles.head, { backgroundColor: bc.body }]}>
-              {/* Cheeks */}
+            {/* Head / Face */}
+            <View style={[styles.head, { backgroundColor: bc.body, borderColor: bc.bevel }]}>
+              {/* Top glossy forehead sheen */}
+              <View style={[styles.headTopSheen, { backgroundColor: bc.bevel }]} />
+
+              {/* Rosy Pastel Cheeks */}
               <View style={[styles.cheek, { left: 8, backgroundColor: '#FF80AB' }]} />
               <View style={[styles.cheek, { right: 8, backgroundColor: '#FF80AB' }]} />
 
@@ -367,7 +376,7 @@ export default function Mascot({
                   </>
                 ) : (
                   <>
-                    <View style={[styles.eye, { left: 20, top: 30 }]}>
+                    <View style={[styles.eye, { left: 20, top: 28 }]}>
                       {expression === 'excited' ? (
                         <Text style={styles.starPupil}>⭐</Text>
                       ) : (
@@ -377,7 +386,7 @@ export default function Mascot({
                         </View>
                       )}
                     </View>
-                    <View style={[styles.eye, { right: 20, top: 30 }]}>
+                    <View style={[styles.eye, { right: 20, top: 28 }]}>
                       {expression === 'excited' ? (
                         <Text style={styles.starPupil}>⭐</Text>
                       ) : (
@@ -401,10 +410,10 @@ export default function Mascot({
                 </View>
               )}
 
-              {/* Nose */}
+              {/* Cute 3D Button Nose */}
               <View style={[styles.nose, { backgroundColor: bc.accent }]} />
 
-              {/* Rainbow hair spikes on top */}
+              {/* Rainbow hair spikes on forehead */}
               <View style={styles.hairSpikes}>
                 {RAINBOW_COLORS.map((color, i) => (
                   <View
@@ -448,10 +457,6 @@ export default function Mascot({
     </View>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*                             Floating decoration                            */
-/* -------------------------------------------------------------------------- */
 
 function FloatingDecor({
   emoji,
@@ -504,33 +509,41 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
-  // Halo rings
+  // Halo rings with gentle radial glow
+  haloRingGlow: {
+    position: 'absolute',
+    width: 168,
+    height: 168,
+    borderRadius: 84,
+    top: 4,
+    left: 4,
+  },
   haloRing: {
     position: 'absolute',
     width: 158,
     height: 158,
     borderRadius: 79,
-    borderWidth: 4,
+    borderWidth: 3.5,
     borderStyle: 'dashed',
     top: 9,
     left: 9,
-    opacity: 0.4,
+    opacity: 0.55,
   },
   haloRingInner: {
     position: 'absolute',
     width: 144,
     height: 144,
     borderRadius: 72,
-    borderWidth: 2.5,
+    borderWidth: 2,
     top: 16,
     left: 16,
-    opacity: 0.25,
+    opacity: 0.35,
   },
 
   // Antenna
   antennaBase: {
     position: 'absolute',
-    top: 14,
+    top: 12,
     left: 80,
     alignItems: 'center',
     zIndex: 10,
@@ -539,19 +552,25 @@ const styles = StyleSheet.create({
     width: 5,
     height: 18,
     borderRadius: 3,
-  },
-  antennaStar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: -4,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: '#FFFFFF',
   },
+  antennaStar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -5,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    shadowColor: '#FFD600',
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    elevation: 3,
+  },
   antennaStarIcon: {
-    fontSize: 14,
+    fontSize: 15,
   },
 
   // Arms
@@ -568,51 +587,71 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'flex-end',
+    borderBottomWidth: 3.5,
   },
   hand: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: -4,
     borderWidth: 2,
     borderColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 2,
   },
   handEmoji: {
-    fontSize: 14,
+    fontSize: 15,
   },
 
   // Body
   bodyOuter: {
     position: 'absolute',
     left: 30,
-    top: 102,
+    top: 100,
     width: 116,
-    height: 64,
+    height: 66,
     borderRadius: 36,
     zIndex: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
   },
   body: {
     position: 'absolute',
-    left: 4,
-    top: 4,
-    right: 4,
-    bottom: 4,
+    left: 3,
+    top: 3,
+    right: 3,
+    bottom: 5,
     borderRadius: 32,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bodyTopSheen: {
+    position: 'absolute',
+    top: 0,
+    left: 10,
+    right: 10,
+    height: 12,
+    borderRadius: 6,
+    opacity: 0.5,
+  },
   bellyStripes: {
     position: 'absolute',
     flexDirection: 'row',
     bottom: 6,
-    left: 10,
-    right: 10,
-    height: 10,
-    borderRadius: 5,
+    left: 12,
+    right: 12,
+    height: 11,
+    borderRadius: 6,
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.6)',
   },
   bellyStripe: {
     flex: 1,
@@ -622,22 +661,34 @@ const styles = StyleSheet.create({
   head: {
     position: 'absolute',
     left: 32,
-    top: 30,
+    top: 28,
     width: 112,
-    height: 100,
+    height: 102,
     borderRadius: 56,
     zIndex: 3,
-    borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.5)',
+    borderWidth: 3.5,
     overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  headTopSheen: {
+    position: 'absolute',
+    top: 2,
+    left: 18,
+    right: 18,
+    height: 14,
+    borderRadius: 7,
+    opacity: 0.55,
   },
 
   // Hair spikes on forehead
   hairSpikes: {
     position: 'absolute',
     top: 0,
-    left: 10,
-    right: 10,
+    left: 12,
+    right: 12,
     height: 20,
     flexDirection: 'row',
     justifyContent: 'space-around',
@@ -646,19 +697,25 @@ const styles = StyleSheet.create({
   hairSpike: {
     width: 7,
     borderRadius: 4,
+    borderWidth: 0.5,
+    borderColor: 'rgba(255,255,255,0.7)',
   },
 
-  // Eyes
+  // Eyes (Big, Anime/Cartoon Sparkling Eyes)
   eye: {
     position: 'absolute',
-    width: 24,
-    height: 26,
-    borderRadius: 13,
+    width: 26,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#E0E0E0',
+    borderWidth: 2,
+    borderColor: '#E8EAF6',
+    shadowColor: '#1A237E',
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 2,
   },
   eyeHappy: {
     position: 'absolute',
@@ -666,61 +723,63 @@ const styles = StyleSheet.create({
     height: 12,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
-    borderBottomWidth: 4,
-    borderBottomColor: '#3A2A1A',
+    borderBottomWidth: 4.5,
+    borderBottomColor: '#263238',
     backgroundColor: 'transparent',
     top: 36,
   },
   pupil: {
-    width: 13,
-    height: 14,
-    borderRadius: 7,
+    width: 15,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: '#1A1040',
-    marginBottom: 3,
+    marginBottom: 2,
     alignItems: 'flex-start',
     justifyContent: 'flex-start',
   },
-  pupilUp: { marginBottom: 7, marginLeft: -3 },
+  pupilUp: { marginBottom: 6, marginLeft: -2 },
   glint: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
     backgroundColor: '#FFFFFF',
     marginLeft: 2,
     marginTop: 2,
   },
   glint2: {
-    width: 2.5,
-    height: 2.5,
-    borderRadius: 1.25,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    marginLeft: 7,
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    marginLeft: 8,
     marginTop: 1,
   },
   starPupil: {
-    fontSize: 15,
-    lineHeight: 15,
-    marginBottom: 3,
+    fontSize: 16,
+    lineHeight: 16,
+    marginBottom: 2,
   },
 
   // Cheeks
   cheek: {
     position: 'absolute',
-    width: 20,
-    height: 14,
-    borderRadius: 10,
+    width: 22,
+    height: 15,
+    borderRadius: 11,
     top: 60,
-    opacity: 0.65,
+    opacity: 0.75,
   },
 
   // Nose
   nose: {
     position: 'absolute',
-    left: 50,
+    left: 49,
     top: 54,
-    width: 12,
-    height: 8,
+    width: 14,
+    height: 9,
     borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
     zIndex: 4,
   },
 
@@ -728,22 +787,22 @@ const styles = StyleSheet.create({
   mouthSmile: {
     position: 'absolute',
     left: 36,
-    top: 65,
+    top: 64,
     width: 40,
     height: 20,
     borderRadius: 20,
     borderColor: 'transparent',
     borderBottomWidth: 5,
-    borderBottomColor: '#E040FB',
+    borderBottomColor: '#880E4F',
   },
   mouthFlat: {
     position: 'absolute',
     left: 42,
     top: 70,
     width: 28,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#7C4DFF',
+    height: 4.5,
+    borderRadius: 2.5,
+    backgroundColor: '#4A148C',
   },
   mouthOpen: {
     position: 'absolute',
@@ -752,7 +811,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 22,
     borderRadius: 14,
-    backgroundColor: '#E040FB',
+    backgroundColor: '#880E4F',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -785,22 +844,24 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: -8,
+    top: -12,
     alignItems: 'center',
     zIndex: 10,
   },
   bubble: {
-    maxWidth: '110%',
+    maxWidth: '115%',
     backgroundColor: '#FFFFFF',
-    borderColor: '#FF6EC7',
+    borderColor: '#FF4081',
     borderWidth: 2.5,
-    borderRadius: 16,
+    borderBottomWidth: 4,
+    borderBottomColor: '#C2185B',
+    borderRadius: 18,
     paddingVertical: 7,
     paddingHorizontal: 12,
-    shadowColor: '#E040FB',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowColor: '#C2185B',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 5,
   },
   bubbleTail: {
     width: 0,
@@ -810,13 +871,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 8,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderTopColor: '#FF6EC7',
+    borderTopColor: '#C2185B',
     marginTop: -1,
   },
   bubbleText: {
-    color: '#7C4DFF',
+    color: '#4A148C',
     fontSize: 12,
     fontWeight: '900',
     textAlign: 'center',
+    letterSpacing: 0.2,
   },
 });

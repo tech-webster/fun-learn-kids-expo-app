@@ -7,22 +7,31 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import WelcomeIntroScreen from '@/components/WelcomeIntroScreen';
 import { isIntroActive, subscribeIntroState } from '@/utils/introState';
+import { isSplashActive, subscribeSplashState } from '@/utils/splashState';
 import { useAppTheme } from '@/utils/themeState';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function TabLayout() {
   const { isDark } = useAppTheme();
-  const [introVisible, setIntroVisible] = useState(false);
+  const [introVisible, setIntroVisible] = useState(isIntroActive());
+  const [splashActive, setSplashActive] = useState(isSplashActive());
   const pathname = usePathname();
   const isPrivacyPage = pathname === '/privacy' || pathname.startsWith('/privacy');
 
   useEffect(() => {
     // Sync to the real intro state after mount (avoids SSR/client hydration mismatch)
     setIntroVisible(isIntroActive());
-    return subscribeIntroState((visible) => {
+    const unsubIntro = subscribeIntroState((visible) => {
       setIntroVisible(visible);
     });
+    const unsubSplash = subscribeSplashState((active) => {
+      setSplashActive(active);
+    });
+    return () => {
+      unsubIntro();
+      unsubSplash();
+    };
   }, []);
 
   const showIntro = introVisible && !isPrivacyPage;
@@ -33,6 +42,7 @@ export default function TabLayout() {
       <View
         style={[
           styles.outerContainer,
+          splashActive && styles.outerContainerSplash,
           isDark && styles.outerContainerDark,
           isPrivacyPage && (isDark ? styles.privacyOuterDark : styles.privacyOuterLight),
         ]}
@@ -43,9 +53,9 @@ export default function TabLayout() {
             isPrivacyPage && styles.privacyFrame,
           ]}
         >
-          {!isPrivacyPage && <AnimatedSplashOverlay />}
           <AppTabs hideTabs={hideTabs} />
           {showIntro && <WelcomeIntroScreen onPlay={() => setIntroVisible(false)} />}
+          {!isPrivacyPage && <AnimatedSplashOverlay />}
         </View>
       </View>
     </ThemeProvider>
@@ -60,6 +70,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#3B0764',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  outerContainerSplash: {
+    backgroundColor: '#E6F4FE',
   },
   outerContainerDark: {
     backgroundColor: '#07050F',

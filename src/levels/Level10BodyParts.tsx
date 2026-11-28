@@ -15,7 +15,16 @@ import { BODY_PARTS, getBodyPart } from '@/data/learningData';
 import type { BodyPartEntry, StarCount } from '@/types/game';
 import { playAnswerFeedback, playCelebration, playSound, speak, speakLetter, stopSpeaking } from '@/utils/audio';
 
-import { Burst, BigButton, LevelHud, clampScore, starsForScore, useGameTimers } from './gameUi';
+import {
+  Burst,
+  BigButton,
+  GrandCelebrationConfetti,
+  LevelHud,
+  clampScore,
+  starsForScore,
+  useGameTimers,
+} from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 export type Level10Props = {
   onComplete: (stars: StarCount, score: number) => void;
@@ -110,6 +119,8 @@ export default function Level10BodyParts({ onComplete, onExit }: Level10Props) {
   const schedule = useGameTimers();
 
   const [step, setStep] = useState<Step>('explore');
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
   const [selectedPart, setSelectedPart] = useState<BodyPartEntry>(BODY_PARTS[0]);
   const [selectedZoneKey, setSelectedZoneKey] = useState<string | null>(null);
   const [quizIndex, setQuizIndex] = useState(0);
@@ -139,9 +150,17 @@ export default function Level10BodyParts({ onComplete, onExit }: Level10Props) {
     };
   }, []);
 
+  const handleStartRound2FromModal = useCallback(() => {
+    setShowRound2Welcome(false);
+    playSound('pop');
+    if (currentQuiz) {
+      schedule(() => void speak(`Where is the ${currentQuiz.name}?`, { interrupt: true }), 300);
+    }
+  }, [currentQuiz, schedule]);
+
   useEffect(() => {
     if (step === 'explore') {
-      const delay = isFirstMountRef.current ? 3200 : 300;
+      const delay = isFirstMountRef.current ? 500 : 100;
       isFirstMountRef.current = false;
       schedule(() => {
         void speak(`This is your ${selectedPart.name}! ${selectedPart.definition}`);
@@ -173,7 +192,8 @@ export default function Level10BodyParts({ onComplete, onExit }: Level10Props) {
         return;
       }
       if (part.id === currentQuiz?.id) {
-        playAnswerFeedback(true);
+        playSound('celebrate');
+        setBurstKey((k) => k + 1);
         setScore((prev) => prev + 20);
         setSelectedPart(part);
         setSelectedZoneKey(null);
@@ -190,8 +210,9 @@ export default function Level10BodyParts({ onComplete, onExit }: Level10Props) {
           }
         };
 
-        void speak(`Yes! You found the ${part.name}! Wonderful!`, {
+        void speak(`Woohoo! Yes! You found the ${part.name}! Wonderful!`, {
           interrupt: true,
+          pitch: 1.15,
           onDone: () => {
             setTimeout(advanceBodyQuiz, 600);
           },
@@ -400,7 +421,7 @@ export default function Level10BodyParts({ onComplete, onExit }: Level10Props) {
         <Pressable
           onPress={() => {
             setStep('quiz');
-            schedule(() => void speak(`Where is the ${currentQuiz?.name}?`), 300);
+            setShowRound2Welcome(true);
           }}
           style={[styles.stepBtn, step === 'quiz' && styles.stepBtnActive]}>
           <Text style={[styles.stepText, step === 'quiz' && styles.stepTextActive]}>
@@ -418,6 +439,39 @@ export default function Level10BodyParts({ onComplete, onExit }: Level10Props) {
           </Text>
         </Pressable>
       </View>
+
+      {step === 'quiz' && burstKey > 0 ? (
+        <GrandCelebrationConfetti burstKey={burstKey} count={40} />
+      ) : null}
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={3}
+        levelTitle="Level 10: Body Parts"
+        roundTitle="Find the Body Part!"
+        roundSubtitle="Listen to the question and find where each body part is!"
+        instructions={[
+          {
+            icon: '👂',
+            title: 'Listen to the Prompt',
+            desc: 'Hear which body part to find on the character.',
+          },
+          {
+            icon: '🎯',
+            title: 'Tap the Body Part',
+            desc: 'Tap the matching part or option on screen.',
+          },
+          {
+            icon: '🎉',
+            title: 'Celebrate and Score!',
+            desc: 'Earn stars and enjoy flying confetti celebrations!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Find the Body Part! Listen to the prompt, then tap where each body part is on the cartoon friend. Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#00897B"
+      />
     </View>
   );
 }
@@ -425,7 +479,7 @@ export default function Level10BodyParts({ onComplete, onExit }: Level10Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#E0F2F1',
+    backgroundColor: 'transparent',
   },
   contentScroll: {
     alignItems: 'center',
@@ -435,13 +489,19 @@ const styles = StyleSheet.create({
   activeCard: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 26,
-    borderWidth: 4,
-    borderColor: '#80CBC4',
+    borderWidth: 3,
+    borderBottomWidth: 6,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     padding: 20,
     alignItems: 'center',
     marginVertical: 10,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 6,
   },
   cardEmoji: {
     fontSize: 64,

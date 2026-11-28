@@ -27,6 +27,7 @@ import CelebrationModal from "@/components/CelebrationModal";
 import Header from "@/components/Header";
 import LevelMap from "@/components/LevelMap";
 import LevelPlayerModal from "@/components/LevelPlayerModal";
+import { MagicalSkyBackground } from "@/components/MagicalSkyBackground";
 import Mascot, { type MascotExpression } from "@/components/Mascot";
 import ParentSettingsModal from "@/components/ParentSettingsModal";
 import { GAME_LEVELS } from "@/data/learningData";
@@ -52,6 +53,7 @@ import {
   unlockAudioContext,
 } from "@/utils/audio";
 import { isIntroActive, subscribeIntroState } from "@/utils/introState";
+import { isSplashActive, subscribeSplashState } from "@/utils/splashState";
 import { notifyScrollActivity } from "@/utils/scrollState";
 import {
   createDefaultSettings,
@@ -173,6 +175,7 @@ export default function HomeScreen() {
     if (hasPlayedWelcomeRef.current) return;
     hasPlayedWelcomeRef.current = true;
     unlockAudioContext();
+    startBackgroundMusic();
     setMascotMood("cheering");
     void playWelcomeAdventureGreeting();
   }, []);
@@ -220,21 +223,28 @@ export default function HomeScreen() {
   useEffect(() => {
     if (loading || !profile) return;
 
-    // Listen for when intro screen closes and user enters Home Page
-    const unsubscribeIntro = subscribeIntroState((introActive) => {
-      if (!introActive) {
-        setTimeout(() => {
-          triggerHomeWelcome();
-        }, 1100);
+    const startHomeExperience = () => {
+      if (isSplashActive() || isIntroActive()) return;
+      triggerHomeWelcome();
+    };
+
+    // When splash screen finishes, launch into Home Screen and start background music!
+    const unsubscribeSplash = subscribeSplashState((active) => {
+      if (!active) {
+        startHomeExperience();
       }
     });
 
-    // If intro screen is not active on mount, attempt home page greeting
-    let timer: any = null;
-    if (!isIntroActive()) {
-      timer = setTimeout(() => {
-        triggerHomeWelcome();
-      }, 400);
+    // Listen for when intro screen closes (if ever opened)
+    const unsubscribeIntro = subscribeIntroState((introActive) => {
+      if (!introActive && !isSplashActive()) {
+        startHomeExperience();
+      }
+    });
+
+    // If splash is already finished on mount
+    if (!isSplashActive() && !isIntroActive()) {
+      startHomeExperience();
     }
 
     // Attach one-time global user-gesture listeners on web to guarantee immediate playback
@@ -245,7 +255,9 @@ export default function HomeScreen() {
       typeof window.addEventListener === "function"
     ) {
       const onFirstTouch = () => {
-        if (!isIntroActive()) {
+        unlockAudioContext();
+        startBackgroundMusic();
+        if (!isSplashActive() && !isIntroActive()) {
           triggerHomeWelcome();
           cleanupListeners();
         }
@@ -279,14 +291,14 @@ export default function HomeScreen() {
       });
 
       return () => {
-        if (timer) clearTimeout(timer);
+        unsubscribeSplash();
         unsubscribeIntro();
         cleanupListeners();
       };
     }
 
     return () => {
-      if (timer) clearTimeout(timer);
+      unsubscribeSplash();
       unsubscribeIntro();
     };
   }, [loading, profile, triggerHomeWelcome]);
@@ -298,22 +310,17 @@ export default function HomeScreen() {
     // Stop any home page greeting speech before entering game level
     void stopSpeaking();
 
-    // Verify level is actually unlocked before launching
-    const isLevel1 = level.id === "level-1" || !level.prerequisiteLevelId;
-    const prereq = level.prerequisiteLevelId
-      ? levelProgress[level.prerequisiteLevelId]
-      : null;
-    const isPrereqDone =
-      !level.prerequisiteLevelId ||
-      (!!prereq && (prereq.completed === true || (prereq.stars ?? 0) > 0));
-    const isUnlocked = isLevel1 || isPrereqDone;
+    // Launch scope: Only Level 1 is playable for now; Level 2+ are Coming Soon
+    const isLevel1 =
+      level.id === "level-1" ||
+      level.order === 1 ||
+      level.levelNumber === 1;
 
-    if (!isUnlocked) {
+    if (!isLevel1) {
       void playSound("tap");
-      const currentLvl = level.order || level.levelNumber || 1;
-      const prevLvl = currentLvl - 1;
+      const currentLvl = level.order || level.levelNumber || 2;
       void speak(
-        `Level ${currentLvl} is locked! Complete Level ${prevLvl} to unlock.`,
+        `Level ${currentLvl} is coming soon in the next update! Play Level 1 now!`,
         { interrupt: true },
       );
       return;
@@ -334,49 +341,22 @@ export default function HomeScreen() {
     setLastStars(stars);
     setLastScore(score);
 
-    // Find next level in sequence
-    const currentIndex = GAME_LEVELS.findIndex((l) => l.id === level.id);
-    const nextLevel =
-      currentIndex >= 0 && currentIndex < GAME_LEVELS.length - 1
-        ? GAME_LEVELS[currentIndex + 1]
-        : undefined;
-
-    // Every level follows the same progression rule: completing the previous level unlocks the next
-    const shouldUnlockNext = stars > 0;
-
-    // Record attempt & unlocks in storage
+    // Launch scope: Only Level 1 is playable for now; remaining levels remain locked & Coming Soon
     const completion = await recordLevelResult({
       levelId: level.id,
       stars,
       score,
       correctAnswers: Math.round((score / 100) * 10),
       totalQuestions: 10,
-      nextLevelId: shouldUnlockNext ? nextLevel?.id : undefined,
+      nextLevelId: undefined,
     });
 
-    // Update local state
+    // Update local state without unlocking Level 2
     setLevelProgress(
       completion.progress
         ? {
             ...levelProgress,
             [level.id]: completion.progress,
-            ...(shouldUnlockNext &&
-              nextLevel && {
-                [nextLevel.id]: {
-                  ...(levelProgress[nextLevel.id] || {
-                    levelId: nextLevel.id,
-                    stars: 0,
-                    bestScore: 0,
-                    attempts: 0,
-                    correctAnswers: 0,
-                    totalQuestions: 0,
-                    completed: false,
-                    lastPlayedAt: null,
-                    completedAt: null,
-                  }),
-                  unlocked: true,
-                },
-              }),
           }
         : levelProgress,
     );
@@ -397,18 +377,7 @@ export default function HomeScreen() {
 
   const handleNextLevel = () => {
     setCelebrationVisible(false);
-    if (!lastFinishedLevel) return;
-
-    const currentIndex = GAME_LEVELS.findIndex(
-      (l) => l.id === lastFinishedLevel.id,
-    );
-    if (currentIndex >= 0 && currentIndex < GAME_LEVELS.length - 1) {
-      const nextLevel = GAME_LEVELS[currentIndex + 1];
-      if (nextLevel) {
-        setActiveLevel(nextLevel);
-        setPlayerVisible(true);
-      }
-    }
+    // Only Level 1 is playable in this release; Level 2 is Coming Soon
   };
 
   const handleReplayLevel = () => {
@@ -542,45 +511,6 @@ export default function HomeScreen() {
   /* -------------------------------------------------------------------------- */
   const heroHeader = (
     <View style={styles.heroSection}>
-      {/* Cheerful Home Page Welcome Adventure Banner */}
-      <Pressable
-        style={({ pressed }) => [
-          styles.welcomeBanner,
-          isDark && styles.welcomeBannerDark,
-          pressed && styles.btnPressed,
-        ]}
-        onPress={() => {
-          setMascotMood("cheering");
-          unlockAudioContext();
-          void playWelcomeAdventureGreeting();
-        }}
-        accessibilityRole="button"
-        accessibilityLabel="Welcome banner, tap to hear greeting"
-      >
-        <View style={styles.welcomeBannerIconWrap}>
-          <Text style={styles.welcomeBannerEmoji}>🌈</Text>
-        </View>
-        <View style={styles.welcomeBannerTextWrap}>
-          <View style={styles.welcomeTagRow}>
-            <Text style={styles.welcomeTagText}>⭐ ADVENTURE ISLAND ⭐</Text>
-          </View>
-          <Text
-            style={[
-              styles.welcomeBannerTitle,
-              isDark && styles.welcomeBannerTitleDark,
-            ]}
-          >
-            Kids Learning Quest! 🎉
-          </Text>
-          <Text style={styles.welcomeBannerSub}>
-            Play fun levels, learn ABCs & 123s, and collect stars!
-          </Text>
-        </View>
-        <View style={styles.welcomeBannerBadge}>
-          <Text style={styles.welcomeBannerBadgeIcon}>🔊</Text>
-        </View>
-      </Pressable>
-
       {/* Mascot Card */}
       <View style={[styles.mascotCard, isDark && styles.mascotCardDark]}>
         <View style={styles.mascotWrap}>
@@ -588,7 +518,7 @@ export default function HomeScreen() {
           <View style={styles.mascotRingBackdrop} />
           <Mascot
             expression={mascotMood}
-            size={138}
+            size={92}
             onTap={() => {
               setMascotMood("cheering");
               void playWelcomeAdventureGreeting();
@@ -767,6 +697,9 @@ export default function HomeScreen() {
       style={[styles.container, isDark && styles.containerDark]}
       edges={["top", "left", "right"]}
     >
+      {/* Beautiful Sky-Themed Design with Moon, Moving Twinkling Stars & Dreamy Soft Blur */}
+      <MagicalSkyBackground isDark={isDark} />
+
       {/* Persistent cheerful Top Bar */}
       <Header
         title="FunLearn Kids"
@@ -822,11 +755,7 @@ export default function HomeScreen() {
         levelTitle={lastFinishedLevel?.title || "Great Job!"}
         stars={lastStars}
         score={lastScore}
-        hasNext={
-          !!lastFinishedLevel &&
-          GAME_LEVELS.findIndex((l) => l.id === lastFinishedLevel.id) <
-            GAME_LEVELS.length - 1
-        }
+        hasNext={false}
         onReplay={handleReplayLevel}
         onNext={handleNextLevel}
         onRequestClose={() => {
@@ -857,13 +786,13 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#7B2FFF", // Deep vibrant electric purple for ultra-kid-friendly feel
+    backgroundColor: "#2BA1EB", // Island horizon sky (seamless transition)
   },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#7B2FFF",
+    backgroundColor: "#0D47A1",
     gap: 12,
   },
   loadingText: {
@@ -878,129 +807,132 @@ const styles = StyleSheet.create({
   // Hero Section
   heroSection: {
     width: "100%",
-    paddingBottom: 12,
-    gap: 12,
+    alignItems: "center",
+    paddingTop: 6,
+    paddingBottom: 0,
+    gap: 8,
   },
   greetingRow: {
+    width: "92%",
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 8,
   },
   childPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
     backgroundColor: "#FFFFFF",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 16,
+    borderWidth: 1.5,
     borderColor: "#F2D7B3",
     shadowColor: "#4A3421",
     shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1.5 },
     elevation: 2,
   },
   childAvatar: {
-    fontSize: 20,
+    fontSize: 16,
   },
   childName: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "900",
     color: "#4A3421",
-    maxWidth: 130,
+    maxWidth: 120,
   },
   streakPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 3,
     backgroundColor: "#FFF2D9",
     borderColor: "#FFA726",
-    borderWidth: 2,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderWidth: 1.5,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   streakFire: {
-    fontSize: 16,
+    fontSize: 14,
   },
   streakText: {
-    fontSize: 14,
+    fontSize: 12.5,
     fontWeight: "900",
     color: "#E65100",
   },
 
-  // Welcome Island Banner
+  // Welcome Island Banner - Balanced 92% width
   welcomeBanner: {
+    width: "92%",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FF6EC7",
+    backgroundColor: "#FF2A85",
     borderRadius: 22,
     borderWidth: 2.5,
     borderColor: "#FF80AB",
     borderBottomWidth: 4.5,
-    borderBottomColor: "#E040FB",
+    borderBottomColor: "#C2185B",
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 8,
     gap: 10,
-    shadowColor: "#E040FB",
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
+    shadowColor: "#C2185B",
+    shadowOpacity: 0.32,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
     elevation: 5,
   },
   welcomeBannerIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.3)",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(255,255,255,0.32)",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.6)",
+    borderColor: "rgba(255,255,255,0.7)",
   },
   welcomeBannerEmoji: {
-    fontSize: 24,
+    fontSize: 20,
   },
   welcomeBannerTextWrap: {
     flex: 1,
-    gap: 2,
+    gap: 1.5,
   },
   welcomeTagRow: {
-    backgroundColor: "rgba(255,255,255,0.3)",
+    backgroundColor: "rgba(255,255,255,0.32)",
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     alignSelf: "flex-start",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.5)",
+    borderColor: "rgba(255,255,255,0.6)",
   },
   welcomeTagText: {
     fontSize: 8.5,
     fontWeight: "900",
     color: "#FFFFFF",
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   welcomeBannerTitle: {
-    fontSize: 15.5,
+    fontSize: 14,
     fontWeight: "900",
     color: "#FFFFFF",
-    textShadowColor: "rgba(0,0,0,0.2)",
+    textShadowColor: "rgba(0,0,0,0.25)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
   welcomeBannerSub: {
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontWeight: "700",
-    color: "rgba(255,255,255,0.9)",
+    color: "rgba(255,255,255,0.95)",
   },
   welcomeBannerBadge: {
     backgroundColor: "#FFD600",
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
@@ -1008,60 +940,61 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3.5,
     borderBottomColor: "#FF9100",
     shadowColor: "#FF9100",
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.35,
     shadowRadius: 4,
     elevation: 4,
   },
   welcomeBannerBadgeIcon: {
-    fontSize: 18,
+    fontSize: 15,
   },
 
-  // Mascot Explorer Card
+  // Mascot Explorer Card - Balanced 92% width
   mascotCard: {
+    width: "92%",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 26,
-    borderWidth: 3.5,
-    borderColor: "#FF6EC7",
+    backgroundColor: "rgba(255, 255, 255, 0.95)",
+    borderRadius: 24,
+    borderWidth: 2.5,
+    borderColor: "#FFE082",
     borderBottomWidth: 5,
-    borderBottomColor: "#E040FB",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    shadowColor: "#E040FB",
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
+    borderBottomColor: "#FFB300",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    shadowColor: "#FF8F00",
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 7,
+    elevation: 5,
   },
   mascotWrap: {
-    width: 128,
-    height: 128,
+    width: 98,
+    height: 98,
     alignItems: "center",
     justifyContent: "center",
   },
   mascotRainbowGlow: {
     position: "absolute",
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 92,
+    height: 92,
+    borderRadius: 46,
     backgroundColor: "#FF6EC7",
-    opacity: 0.18,
+    opacity: 0.22,
   },
   mascotRingBackdrop: {
     position: "absolute",
-    width: 112,
-    height: 112,
-    borderRadius: 56,
+    width: 86,
+    height: 86,
+    borderRadius: 43,
     backgroundColor: "#FFF8E1",
-    borderWidth: 3,
-    borderColor: "#FF6EC7",
+    borderWidth: 2.5,
+    borderColor: "#FF4081",
     borderStyle: "dashed",
   },
   mascotTextColumn: {
     flex: 1,
-    paddingLeft: 8,
-    gap: 3,
+    paddingLeft: 6,
+    gap: 2,
   },
   mascotHeaderBadge: {
     backgroundColor: "#F3E5F5",
@@ -1069,25 +1002,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 1.5,
     alignSelf: "flex-start",
-    borderWidth: 1.5,
-    borderColor: "#E040FB",
+    borderWidth: 1.2,
+    borderColor: "#BA68C8",
   },
   mascotHeaderBadgeText: {
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: "900",
-    color: "#7B2FFF",
-    letterSpacing: 0.6,
+    color: "#6A1B9A",
+    letterSpacing: 0.5,
   },
   mascotGreeting: {
-    fontSize: 17,
+    fontSize: 15.5,
     fontWeight: "900",
-    color: "#7B2FFF",
+    color: "#4A148C",
   },
   mascotSub: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
-    color: "#6D4C41",
-    lineHeight: 16,
+    color: "#5D4037",
+    lineHeight: 14.5,
   },
   welcomeVoiceBtn: {
     flexDirection: "row",
@@ -1096,106 +1029,107 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     backgroundColor: "#E040FB",
     borderColor: "#F8BBD0",
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderBottomWidth: 3.5,
-    borderBottomColor: "#7B2FFF",
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginTop: 4,
-    shadowColor: "#7B2FFF",
+    borderBottomColor: "#8E24AA",
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 3,
+    shadowColor: "#8E24AA",
     shadowOpacity: 0.3,
-    shadowRadius: 5,
-    elevation: 4,
+    shadowRadius: 4,
+    elevation: 3,
   },
   welcomeVoiceIcon: {
-    fontSize: 13,
+    fontSize: 12,
   },
   welcomeVoiceText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "900",
     color: "#FFFFFF",
     letterSpacing: 0.3,
   },
   btnPressed: {
     opacity: 0.82,
-    transform: [{ scale: 0.98 }],
+    transform: [{ scale: 0.97 }],
   },
   miniStatsRow: {
     flexDirection: "row",
-    gap: 7,
-    marginTop: 6,
+    gap: 6,
+    marginTop: 4,
   },
   miniStat: {
-    borderRadius: 14,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
     alignItems: "center",
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
-    minWidth: 54,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    minWidth: 48,
   },
   miniStatStars: {
-    backgroundColor: "#FFFDE7",
-    borderColor: "#FFF176",
-    borderBottomColor: "#FBC02D",
+    backgroundColor: "#FFF8E1",
+    borderColor: "#FFE082",
+    borderBottomColor: "#FFA000",
   },
   miniStatDone: {
-    backgroundColor: "#E8F8F5",
-    borderColor: "#A7F3D0",
-    borderBottomColor: "#34D399",
+    backgroundColor: "#E8F5E9",
+    borderColor: "#A5D6A7",
+    borderBottomColor: "#43A047",
   },
   miniStatTotal: {
     backgroundColor: "#E1F5FE",
     borderColor: "#81D4FA",
-    borderBottomColor: "#29B6F6",
+    borderBottomColor: "#0288D1",
   },
   miniStatVal: {
-    fontSize: 13.5,
+    fontSize: 12,
     fontWeight: "900",
     color: "#212121",
   },
   miniStatLbl: {
-    fontSize: 10,
+    fontSize: 8.5,
     fontWeight: "900",
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
 
-  // Category Filter Scroll
+  // Category Filter Scroll - Balanced & Clean
   categoryScroll: {
-    paddingHorizontal: 4,
-    paddingVertical: 6,
-    gap: 8,
+    paddingHorizontal: 8,
+    paddingTop: 4,
+    paddingBottom: 2,
+    gap: 7,
   },
   catPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    gap: 6,
     borderWidth: 2,
-    borderBottomWidth: 4,
-    borderRadius: 22,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderBottomWidth: 3.5,
+    borderRadius: 20,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   catIconWrap: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
   },
   catIcon: {
-    fontSize: 14,
+    fontSize: 12.5,
   },
   catLabel: {
-    fontSize: 13.5,
+    fontSize: 12,
     fontWeight: "900",
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   catLabelActive: {
     color: "#FFFFFF",
@@ -1203,7 +1137,7 @@ const styles = StyleSheet.create({
 
   // Dark Mode Overrides
   containerDark: {
-    backgroundColor: "#0D0A1C",
+    backgroundColor: "#061838",
   },
   welcomeBannerDark: {
     backgroundColor: "#1E1538",

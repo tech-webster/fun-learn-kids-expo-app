@@ -18,11 +18,13 @@ import { useAppTheme } from '@/utils/themeState';
 import {
   BigButton,
   Burst,
+  GrandCelebrationConfetti,
   LevelHud,
   candyColor,
   starsForScore,
   useGameTimers,
 } from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 /* -------------------------------------------------------------------------- */
 /*                                    Types                                   */
@@ -156,6 +158,7 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
   const [activity1Done, setActivity1Done] = useState(false);
 
   // Activity 2 State
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [matchRoundIdx, setMatchRoundIdx] = useState(0);
   const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
   const [matchedIds, setMatchedIds] = useState<Set<string>>(new Set());
@@ -180,10 +183,10 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
     if (activeActivity === 1 && currentBlankSeq && !activity1Done) {
       if (isFirstMountRef.current) {
         isFirstMountRef.current = false;
-        // Allow the "Welcome to Level 2! Let's Get Started." greeting to play completely
+        // Prompt starts promptly without delay
         schedule(() => {
           void speak(currentBlankSeq.spoken);
-        }, 3200);
+        }, 500);
       } else {
         void speak(currentBlankSeq.spoken);
       }
@@ -192,10 +195,10 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
 
   // Voice instructions when entering Activity 2 round
   useEffect(() => {
-    if (activeActivity === 2) {
+    if (activeActivity === 2 && !showRound2Welcome) {
       void speak('Tap a big letter, then tap its matching small letter!');
     }
-  }, [activeActivity, matchRoundIdx]);
+  }, [activeActivity, matchRoundIdx, showRound2Welcome]);
 
   /* -------------------------------------------------------------------------- */
   /*                       Activity 1: Fill Blanks Handlers                     */
@@ -241,8 +244,15 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
   const handleStartActivity2 = () => {
     void playSound('celebrate');
     setActiveActivity(2);
+    setShowRound2Welcome(true);
     setMatchedIds(new Set());
     setSelectedLeft(null);
+  };
+
+  const handleStartRound2FromModal = () => {
+    setShowRound2Welcome(false);
+    void playSound('pop');
+    void speak('Tap a big letter, then tap its matching small letter!');
   };
 
   /* -------------------------------------------------------------------------- */
@@ -266,7 +276,7 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
       setMatchedIds(nextMatched);
       setSelectedLeft(null);
       setBurstKey2((k) => k + 1);
-      void playSound('correct');
+      void playSound('celebrate');
 
       const pts = 5;
       const nextScore = Math.min(100, score + pts);
@@ -289,7 +299,7 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
 
       if (pair) {
         setMatchFeedback(pair.spoken);
-        void speak(pair.spoken, {
+        void speak(`Woohoo! ${pair.spoken}`, {
           interrupt: true,
           onDone: () => {
             if (nextMatched.size >= currentMatchRound.pairs.length) {
@@ -468,7 +478,7 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
           </Animated.View>
         ) : null}
 
-        <Burst burstKey={burstKey2} count={12} />
+        <GrandCelebrationConfetti burstKey={burstKey2} count={36} />
       </View>
     );
   };
@@ -477,7 +487,6 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
     <View
       style={[
         styles.root,
-        isDark && { backgroundColor: '#0D0A1C' },
         { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 },
       ]}
     >
@@ -492,6 +501,35 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
       />
 
       {activeActivity === 1 ? renderActivity1() : renderActivity2()}
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={2}
+        levelTitle="Level 2: Alphabet Practice"
+        roundTitle="Match Big & Small Letters!"
+        roundSubtitle="Match each big uppercase letter with its small lowercase partner!"
+        instructions={[
+          {
+            icon: '🔠',
+            title: 'Pick a Big Letter',
+            desc: 'Tap an uppercase letter on the left side to select it.',
+          },
+          {
+            icon: '🔡',
+            title: 'Find its Small Partner',
+            desc: 'Look on the right side and tap the matching lowercase letter.',
+          },
+          {
+            icon: '🎉',
+            title: 'Celebrate Your Match!',
+            desc: 'Match all pairs to win big confetti bursts & gold stars!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Let's match big and small letters! Tap a big letter on the left, then tap its matching small letter on the right. Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#4DB8FF"
+      />
     </View>
   );
 }
@@ -503,7 +541,7 @@ export default function Level2AlphabetPractice({ onComplete, onExit }: Level2Alp
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F0F8FF',
+    backgroundColor: 'transparent',
   },
   pressed: {
     opacity: 0.8,
@@ -518,12 +556,30 @@ const styles = StyleSheet.create({
   promptHeader: {
     alignItems: 'center',
     marginVertical: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderBottomWidth: 4.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
+    width: '100%',
+    maxWidth: 420,
   },
   promptActivityBadge: {
     fontSize: 11,
     fontWeight: '900',
     color: '#FFFFFF',
-    backgroundColor: '#FF4081',
+    backgroundColor: '#00E676',
+    borderWidth: 1,
+    borderColor: '#B9F6CA',
+    borderBottomWidth: 2,
+    borderBottomColor: '#00A344',
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 8,
@@ -531,15 +587,15 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   promptTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '900',
-    color: '#33244F',
+    color: '#78350F',
     textAlign: 'center',
   },
   promptSubtitle: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#7A6B96',
+    color: '#92400E',
     textAlign: 'center',
     marginTop: 2,
   },
@@ -556,16 +612,18 @@ const styles = StyleSheet.create({
     width: 68,
     height: 78,
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 3,
-    borderColor: '#4DB8FF',
+    borderBottomWidth: 5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#4DB8FF',
-    shadowOpacity: 0.2,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.25,
     shadowRadius: 5,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    elevation: 4,
   },
   sequenceBoxBlank: {
     backgroundColor: '#FFF9C4',

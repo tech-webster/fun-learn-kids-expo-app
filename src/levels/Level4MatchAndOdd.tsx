@@ -25,7 +25,15 @@ import {
   speak,
   stopSpeaking,
 } from '@/utils/audio';
-import { Burst, LevelHud, clampScore, starsForScore, useGameTimers } from './gameUi';
+import {
+  Burst,
+  GrandCelebrationConfetti,
+  LevelHud,
+  clampScore,
+  starsForScore,
+  useGameTimers,
+} from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 import type { StarCount } from '@/types/game';
 
@@ -208,6 +216,7 @@ export default function Level4MatchAndOdd({ onComplete, onExit }: Level4Props) {
   const [matchedIds, setMatchedIds] = useState<Set<string>>(new Set());
 
   /* ---------------------- ROUND 2 STATE ---------------------- */
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [puzzleIdx, setPuzzleIdx] = useState(0);
   const [round2Feedback, setRound2Feedback] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
@@ -227,22 +236,32 @@ export default function Level4MatchAndOdd({ onComplete, onExit }: Level4Props) {
   // Speak Round 1 instructions
   useEffect(() => {
     if (activeRound === 1 && currentStage) {
-      const delay = isFirstMountRef.current ? 3200 : 300;
+      const delay = isFirstMountRef.current ? 500 : 100;
       isFirstMountRef.current = false;
       setGameTimeout(() => {
-        speak(currentStage.title, { pitch: 1.1, rate: 0.95 });
+        speak(currentStage.title, { pitch: 1.1, rate: 0.96 });
       }, delay);
     }
   }, [activeRound, stageIdx, currentStage, setGameTimeout]);
 
   // Speak Round 2 instructions
   useEffect(() => {
-    if (activeRound === 2 && currentPuzzle && !completed) {
+    if (activeRound === 2 && currentPuzzle && !completed && !showRound2Welcome) {
       setGameTimeout(() => {
-        speak(currentPuzzle.instruction, { pitch: 1.1, rate: 0.95 });
+        speak(currentPuzzle.instruction, { pitch: 1.1, rate: 0.96 });
+      }, 100);
+    }
+  }, [activeRound, puzzleIdx, currentPuzzle, completed, showRound2Welcome, setGameTimeout]);
+
+  const handleStartRound2FromModal = () => {
+    setShowRound2Welcome(false);
+    playSound('pop');
+    if (ROUND2_PUZZLES[0]) {
+      setTimeout(() => {
+        speak(ROUND2_PUZZLES[0].instruction, { pitch: 1.1, rate: 0.96 });
       }, 300);
     }
-  }, [activeRound, puzzleIdx, currentPuzzle, completed, setGameTimeout]);
+  };
 
   /* ----------------- ROUND 1: MATCH IT HANDLERS ----------------- */
   const handleLeftCardTap = (card: MatchCard) => {
@@ -295,6 +314,7 @@ export default function Level4MatchAndOdd({ onComplete, onExit }: Level4Props) {
               if (round2Started) return;
               round2Started = true;
               setActiveRound(2);
+              setShowRound2Welcome(true);
               setPuzzleIdx(0);
             };
             void speak('Round 1 Complete! Now let us play Round 2: Odd One Out!', {
@@ -320,7 +340,8 @@ export default function Level4MatchAndOdd({ onComplete, onExit }: Level4Props) {
 
     if (item.isOdd) {
       // Correct Odd One Out!
-      playAnswerFeedback(true);
+      playSound('celebrate');
+      void speak(`Woohoo! That's the odd one! ${currentPuzzle.spokenExplanation}`, { pitch: 1.15 });
       setBurstKey((k) => k + 1);
       setBurstActive(true);
       setScore((s) => s + 100);
@@ -402,7 +423,12 @@ export default function Level4MatchAndOdd({ onComplete, onExit }: Level4Props) {
         </Pressable>
       </View>
 
-      {burstActive && <Burst burstKey={burstKey} count={18} />}
+      {burstActive &&
+        (activeRound === 2 ? (
+          <GrandCelebrationConfetti burstKey={burstKey} count={40} />
+        ) : (
+          <Burst burstKey={burstKey} count={18} />
+        ))}
 
       {/* ROUND 1: MATCH IT */}
       {activeRound === 1 && currentStage && (
@@ -520,6 +546,35 @@ export default function Level4MatchAndOdd({ onComplete, onExit }: Level4Props) {
           )}
         </View>
       )}
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={2}
+        levelTitle="Level 4: Match & Odd One Out"
+        roundTitle="Odd One Out Challenge!"
+        roundSubtitle="Spot which item doesn't belong with the others!"
+        instructions={[
+          {
+            icon: '🔍',
+            title: 'Examine the 4 Cards',
+            desc: 'Look at the pictures and words shown on screen.',
+          },
+          {
+            icon: '💡',
+            title: 'Find the Odd One',
+            desc: 'Identify which item has a different category or property.',
+          },
+          {
+            icon: '🎉',
+            title: 'Tap to Score & Celebrate!',
+            desc: 'Tap the odd item to trigger big confetti bursts & win stars!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Spot the Odd One Out! Look closely at the cards and find which one does not belong. Tap the odd item to win points and celebrate! Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#AB47BC"
+      />
     </View>
   );
 }
@@ -527,27 +582,33 @@ export default function Level4MatchAndOdd({ onComplete, onExit }: Level4Props) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F3E5F5',
+    backgroundColor: 'transparent',
   },
   roundBar: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 8,
     gap: 10,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E1BEE7',
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderBottomWidth: 2,
+    borderBottomColor: '#FFE082',
   },
   roundTab: {
     flex: 1,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: '#F8BBD0',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     alignItems: 'center',
     justifyContent: 'center',
   },
   roundTabActive: {
-    backgroundColor: '#AB47BC',
+    backgroundColor: '#00E676',
+    borderColor: '#B9F6CA',
+    borderBottomColor: '#00A344',
   },
   roundTabText: {
     fontSize: 14,

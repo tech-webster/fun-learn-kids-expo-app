@@ -34,6 +34,7 @@ import Level7SafariSounds from '@/levels/Level7SafariSounds';
 import Level8PictureDictionary from '@/levels/Level8PictureDictionary';
 import Level9CountWriteSing from '@/levels/Level9CountWriteSing';
 import Level10BodyParts from '@/levels/Level10BodyParts';
+import IslandLevelBackground from '@/components/IslandLevelBackground';
 
 export type LevelVoiceInstruction = {
   title: string;
@@ -44,7 +45,7 @@ export type LevelVoiceInstruction = {
 /** Clear, friendly spoken voice instructions for each level */
 export const LEVEL_VOICE_INSTRUCTIONS: Record<number, LevelVoiceInstruction> = {
   1: {
-    title: 'Alphabet Learning',
+    title: 'Alphabet Learning (A to Z)',
     spoken: "Welcome to Level 1! Let's get started. Tap to start!",
     banner: "👋 Welcome to Level 1! Tap to start! 👆",
   },
@@ -132,20 +133,22 @@ export default function LevelPlayerModal({
   }, [visible]);
 
   // Dynamic voice instructions and friendly banner for each level
-  // Plays only "Welcome to Level N" and "Let's Play" - no further voice announcements
+  // For Level 1, RoundWelcomeModal provides rich voice narration on mount.
   useEffect(() => {
     if (visible && level) {
       setWelcomeVisible(true);
       void playSound('whoosh');
-      void speak(instruction.spoken, {
-        interrupt: true,
-        rate: 0.84,
-        pitch: 1.05,
-      });
+      if (!isLevel1) {
+        void speak(instruction.spoken, {
+          interrupt: true,
+          rate: 0.98,
+          pitch: 1.05,
+        });
+      }
 
       const timer = setTimeout(() => {
         setWelcomeVisible(false);
-      }, 3400);
+      }, 2200);
 
       return () => {
         clearTimeout(timer);
@@ -154,7 +157,7 @@ export default function LevelPlayerModal({
       setWelcomeVisible(false);
       stopLevelAudio();
     }
-  }, [visible, level?.id, levelNum, instruction.spoken]);
+  }, [visible, level?.id, levelNum, instruction.spoken, isLevel1]);
 
   const handleClose = () => {
     stopLevelAudio();
@@ -172,7 +175,7 @@ export default function LevelPlayerModal({
     void playSound('tap');
     void speak(instruction.spoken, {
       interrupt: true,
-      rate: 0.82,
+      rate: 0.98,
       pitch: 1.05,
     });
   };
@@ -230,9 +233,12 @@ export default function LevelPlayerModal({
         <View
           style={[
             styles.container,
-            { backgroundColor: levelBgColor },
+            { backgroundColor: isDark ? '#080E1C' : '#0288D1' },
           ]}
         >
+          {/* Authentic 3D Tropical Island Environment (matching front page island) */}
+          <IslandLevelBackground isDark={isDark} />
+
           {renderLevelComponent()}
 
         {/* Dynamic Voice Instructions Greeting Banner for each Level */}
@@ -316,20 +322,23 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   welcomePill: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 2.5,
+    borderBottomWidth: 4.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     borderRadius: 24,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     maxWidth: 520,
-    shadowColor: '#33244F',
-    shadowOpacity: 0.16,
-    shadowRadius: 6,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
+    elevation: 6,
   },
   welcomePillMain: {
     flexDirection: 'row',
@@ -339,7 +348,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   welcomeSpeakerIcon: {
-    fontSize: 16,
+    fontSize: 18,
     marginRight: 6,
   },
   welcomePillPressed: {
@@ -347,37 +356,43 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
   welcomePillText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#33244F',
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#B45309',
     textAlign: 'center',
     flexShrink: 1,
+    letterSpacing: 0.2,
   },
   welcomeCloseBtn: {
     marginLeft: 8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#F3F4F6',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1.5,
+    borderColor: '#FDE68A',
     alignItems: 'center',
     justifyContent: 'center',
   },
   welcomeCloseText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#6B7280',
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#D97706',
   },
   welcomePillDark: {
-    backgroundColor: '#1A1434',
+    backgroundColor: 'rgba(26, 20, 52, 0.96)',
+    borderColor: '#F59E0B',
+    borderBottomColor: '#B45309',
     shadowColor: '#000000',
   },
   welcomePillTextDark: {
-    color: '#FFFFFF',
+    color: '#FDE68A',
   },
   welcomeCloseBtnDark: {
-    backgroundColor: '#2A1F45',
+    backgroundColor: '#352963',
+    borderColor: '#51408F',
   },
   welcomeCloseTextDark: {
-    color: '#D1C8F5',
+    color: '#FDE68A',
   },
 });

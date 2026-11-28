@@ -39,11 +39,13 @@ import {
 } from '@/utils/audio';
 import {
   Burst,
+  GrandCelebrationConfetti,
   LevelHud,
   clampScore,
   starsForScore,
   useGameTimers,
 } from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 import type { StarCount } from '@/types/game';
 
@@ -326,6 +328,7 @@ export default function Level7SafariSounds({
   const [feedback, setFeedback] = useState<'none' | 'correct' | 'wrong'>('none');
   const [winnerName, setWinnerName] = useState<string | null>(null);
   const [wrongName, setWrongName] = useState<string | null>(null);
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [score, setScore] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -339,19 +342,19 @@ export default function Level7SafariSounds({
     };
   }, []);
 
-  // Safari instructions after dynamic Level 7 welcome greeting
+  // Safari instructions after Level 7 welcome greeting
   useEffect(() => {
     schedule(() => {
       void speak(
         'Tap every animal to hear its name and its sound!',
         { interrupt: true },
       );
-    }, 3200);
+    }, 500);
   }, [schedule]);
 
   // Quiz round voice-over: the call sound, then "Who said that?".
   useEffect(() => {
-    if (phase !== 'quiz' || !currentRound) {
+    if (phase !== 'quiz' || !currentRound || showRound2Welcome) {
       return;
     }
     playSound('pop');
@@ -361,11 +364,11 @@ export default function Level7SafariSounds({
       void speak('Guess Who Said That! Listen carefully and tap the right animal!', {
         interrupt: true,
       });
-      schedule(() => void speak(prompt, { interrupt: true }), 3400);
+      schedule(() => void speak(prompt, { interrupt: true }), 1200);
     } else {
-      schedule(() => void speak(prompt, { interrupt: true }), 700);
+      schedule(() => void speak(prompt, { interrupt: true }), 200);
     }
-  }, [phase, roundIndex, currentRound, schedule]);
+  }, [phase, roundIndex, currentRound, showRound2Welcome, schedule]);
 
   /** Discovery mode: say the name + the call + a fun fact. */
   const handleDiscover = useCallback(
@@ -391,8 +394,19 @@ export default function Level7SafariSounds({
     setWinnerName(null);
     setWrongName(null);
     setPhase('quiz');
+    setShowRound2Welcome(true);
     playSound('star');
   }, []);
+
+  const handleStartRound2FromModal = useCallback(() => {
+    setShowRound2Welcome(false);
+    playSound('pop');
+    if (quizRounds[0]) {
+      const animal = animalByName(quizRounds[0].answer);
+      const prompt = `${animal.sound} ${animal.sound} Who said that?`;
+      schedule(() => void speak(prompt, { interrupt: true }), 300);
+    }
+  }, [quizRounds, schedule]);
 
   /** Finish the level: celebrate, then hand the result to the parent. */
   const handleFinish = useCallback(
@@ -425,7 +439,7 @@ export default function Level7SafariSounds({
         setAttempt((prev) => prev + 1);
         setCorrectCount(nextCorrect);
         setScore(clampScore(nextScore));
-        playAnswerFeedback(true);
+        playSound('celebrate');
 
         let safariAdvanced = false;
         const advanceSafariRound = () => {
@@ -441,9 +455,10 @@ export default function Level7SafariSounds({
         };
 
         void speak(
-          `The ${answerAnimal.name.toLowerCase()} says ${answerAnimal.sound} Great listening!`,
+          `Woohoo! Yes! The ${answerAnimal.name.toLowerCase()} says ${answerAnimal.sound}! Great listening!`,
           {
             interrupt: true,
+            pitch: 1.15,
             onDone: () => {
               setTimeout(advanceSafariRound, 600);
             },
@@ -592,7 +607,7 @@ export default function Level7SafariSounds({
                 })}
               </View>
               {feedback === 'correct' ? (
-                <Burst burstKey={`${roundIndex}-${attempt}`} count={12} />
+                <GrandCelebrationConfetti burstKey={`${roundIndex}-${attempt}`} count={40} />
               ) : null}
             </View>
 
@@ -602,6 +617,35 @@ export default function Level7SafariSounds({
           </>
         ) : null}
       </ScrollView>
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={2}
+        levelTitle="Level 7: Safari Sounds"
+        roundTitle="Guess Who Said That!"
+        roundSubtitle="Listen carefully to each animal call and tap who made the sound!"
+        instructions={[
+          {
+            icon: '👂',
+            title: 'Listen to the Call',
+            desc: 'Hear the unique sound made by a safari animal.',
+          },
+          {
+            icon: '🦁',
+            title: 'Identify the Animal',
+            desc: 'Look through the animal cards and find who said it.',
+          },
+          {
+            icon: '🎉',
+            title: 'Celebrate with Confetti!',
+            desc: 'Tap the correct animal to trigger colorful celebrations and earn stars!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Guess Who Said That! Listen closely to the animal call, and tap the animal who made the sound to win stars and celebrate! Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#7CB342"
+      />
     </View>
   );
 }
@@ -613,7 +657,7 @@ export default function Level7SafariSounds({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#FFFDE7',
+    backgroundColor: 'transparent',
   },
   scrollContent: {
     alignItems: 'center',
@@ -621,16 +665,22 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   promptCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 24,
-    borderWidth: 4,
-    borderColor: '#AED581',
+    borderWidth: 3,
+    borderBottomWidth: 6,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     paddingHorizontal: 20,
     paddingVertical: 14,
     alignItems: 'center',
     marginVertical: 10,
     width: '100%',
     maxWidth: 460,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+    elevation: 6,
   },
   quizPromptCard: {
     borderColor: '#BA68C8',

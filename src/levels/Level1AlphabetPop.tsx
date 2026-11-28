@@ -58,11 +58,13 @@ import { useAppTheme } from '@/utils/themeState';
 import {
   BigButton,
   Burst,
+  GrandCelebrationConfetti,
   KID,
   LevelHud,
   candyColor,
   useGameTimers,
 } from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 /* -------------------------------------------------------------------------- */
 /*                        Vibrant Child-Friendly Themes                       */
@@ -88,18 +90,13 @@ export const LETTER_THEMES = [
 function DecorativeBackground() {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <View style={[styles.bgBubble, styles.bgBubbleTopLeft]} />
-      <View style={[styles.bgBubble, styles.bgBubbleTopRight]} />
-      <View style={[styles.bgBubble, styles.bgBubbleBottomLeft]} />
-      <View style={[styles.bgBubble, styles.bgBubbleBottomRight]} />
-
       <Text style={[styles.bgSticker, styles.bgCloudLeft]}>☁️</Text>
-      <Text style={[styles.bgSticker, styles.bgCloudRight]}>☁️</Text>
+      <Text style={[styles.bgSticker, styles.bgCloudRight]}>🌴</Text>
       <Text style={[styles.bgSticker, styles.bgStar1]}>✨</Text>
       <Text style={[styles.bgSticker, styles.bgStar2]}>⭐</Text>
       <Text style={[styles.bgSticker, styles.bgStar3]}>🌟</Text>
-      <Text style={[styles.bgSticker, styles.bgRainbow]}>🌈</Text>
-      <Text style={[styles.bgSticker, styles.bgBalloon]}>🎈</Text>
+      <Text style={[styles.bgSticker, styles.bgRainbow]}>🏖️</Text>
+      <Text style={[styles.bgSticker, styles.bgBalloon]}>🐚</Text>
     </View>
   );
 }
@@ -305,24 +302,27 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
   const insets = useSafeAreaInsets();
   const { isDark } = useAppTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const isWide = windowWidth > 768;
-  const isLandscape = windowWidth > windowHeight && windowWidth > 600;
-  const contentMaxWidth = isWide ? Math.min(840, windowWidth - 48) : 460;
+  // Constrain width on web so it matches the centered phone frame (480px max) on laptop / desktop
+  const gameWidth = Platform.OS === 'web' ? Math.min(windowWidth, 480) : windowWidth;
+  const isWide = gameWidth >= 768;
+  const isLandscape = !isWide && windowWidth > windowHeight && windowWidth > 600 && Platform.OS !== 'web';
+  const contentMaxWidth = isWide ? Math.min(840, gameWidth - 48) : Math.min(460, gameWidth);
   const schedule = useGameTimers();
 
   // Main scroll ref for auto-scrolling to Round 2 button
   const mainScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
-  // Rail scroll ref & dimensions to center active letter one by one
+  // Rail scroll ref & dimensions to center active letter one by one inside the visible frame
   const railScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const isUserScrollingRef = useRef(false);
-  const railHorizontalPadding = Math.max(16, Math.floor((windowWidth - RAIL_CHIP_SIZE) / 2));
+  const railHorizontalPadding = Math.max(16, Math.floor((gameWidth - RAIL_CHIP_SIZE) / 2));
 
   // Active round: 1 = Learn Letters, 2 = Identify & Pick
   const [activeRound, setActiveRound] = useState<1 | 2>(1);
   const [caseMode, setCaseMode] = useState<CaseMode>('both');
 
   // Round 1 (Learn) State
+  const [showRound1Welcome, setShowRound1Welcome] = useState(true);
   const [learnIndex, setLearnIndex] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [cardBurstKey, setCardBurstKey] = useState(0);
@@ -401,6 +401,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
   }));
 
   // Round 2 (Pick) State
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [qIndex, setQIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [, setWrongCount] = useState(0);
@@ -592,22 +593,22 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
       const targetWord = question.target.word;
       void speak(
         `Can you find the letter ${targetLetter}? ${targetLetter} for ${targetWord}!`,
-        { interrupt: true, pitch: 1.20, rate: 0.86 },
+        { interrupt: true, pitch: 1.15, rate: 0.96 },
       );
     },
     [],
   );
 
-  // Automatically narrate the question when each Round 2 question appears
+  // Automatically narrate the question promptly when each Round 2 question appears
   useEffect(() => {
-    if (activeRound !== 2 || !currentQuiz || feedback) return;
+    if (activeRound !== 2 || !currentQuiz || feedback || showRound2Welcome) return;
 
     const timer = setTimeout(() => {
       speakRound2Prompt(currentQuiz);
-    }, 350);
+    }, 80);
 
     return () => clearTimeout(timer);
-  }, [activeRound, currentQuiz, feedback, speakRound2Prompt]);
+  }, [activeRound, currentQuiz, feedback, showRound2Welcome, speakRound2Prompt]);
 
   const handleNextLearnLetter = () => {
     setIsAutoPlaying(false);
@@ -633,25 +634,33 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
   const handleStartQuiz = () => {
     setIsAutoPlaying(false);
     void stopSpeaking();
-    void playSound('pop');
     void playSound('celebrate');
     triggerVibration('celebrate');
-    void speak("Awesome! Let's play Round 2! Pop the letters!", {
-      interrupt: true,
-      pitch: 1.25,
-      rate: 0.88,
-    });
     setActiveRound(2);
+    setShowRound2Welcome(true);
     setQIndex(0);
     setScore(0);
     setFeedback(null);
     setLocked(false);
+  };
+
+  const handleStartRound1FromModal = useCallback(() => {
+    setShowRound1Welcome(false);
+    void playSound('pop');
+    setTimeout(() => {
+      speakCurrentImmediate(ALPHABET[0]);
+    }, 300);
+  }, [speakCurrentImmediate]);
+
+  const handleStartRound2FromModal = useCallback(() => {
+    setShowRound2Welcome(false);
+    void playSound('pop');
     if (quizQuestions[0]) {
       setTimeout(() => {
         speakRound2Prompt(quizQuestions[0]);
-      }, 1000);
+      }, 300);
     }
-  };
+  }, [quizQuestions, speakRound2Prompt]);
 
   const finishLevel = useCallback(
     (finalScore: number) => {
@@ -681,7 +690,8 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
         setLocked(true);
         setPoppedId(bubble.id);
         setBurstKey((k) => k + 1);
-        void playSound('pop');
+        void playSound('clap');
+        triggerVibration('celebrate');
 
         const pointsPerQuestion = Math.max(1, Math.round(100 / quizQuestions.length));
         const nextScore =
@@ -697,16 +707,16 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
           .replace(/^[A-Z] is for [^.]+\.\s*/i, '')
           .trim();
 
-        // The entire message to be spoken aloud and displayed on screen:
-        const fullSpokenMessage = `Yes, correct! ${targetLetter} for ${targetWord}! ${cleanSentence || 'Great job!'}`;
+        // Cheerful clapping celebration message (no "wooo" / "Woohoo"):
+        const fullSpokenMessage = `Yes, correct! ${targetLetter} is for ${targetWord}! ${cleanSentence || 'Great job!'}`;
 
         // Get the specific time duration assigned to this specific letter:
         const letterDurationMs = getLetterFeedbackDuration(targetLetter);
 
-        // Display comprehensive, celebratory feedback showing the entire message:
+        // Display comprehensive, celebratory clapping feedback:
         setFeedback({
-          line1: '🎉 Yes, Correct!',
-          line2: `${targetLetter} for ${targetWord}! ${targetEmoji}`,
+          line1: '👏 👏 Great Job! Correct! 🌟',
+          line2: `${targetLetter} is for ${targetWord}! ${targetEmoji}`,
           line3: cleanSentence || `Great job finding letter ${targetLetter}! ⭐`,
           line4: `+${pointsPerQuestion} Points! Letter ${qIndex + 1} of ${quizQuestions.length} ⭐`,
           line5: `Playing voice message for letter ${targetLetter}... 🎈`,
@@ -735,11 +745,11 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
         // Voice narration: Speaks the ENTIRE message aloud:
         void speak(fullSpokenMessage, {
           interrupt: true,
-          pitch: 1.20,
-          rate: 0.84,
+          pitch: 1.15,
+          rate: 0.96,
           onDone: () => {
-            // Give 500ms after speech ends to let the child appreciate the feedback before advancing
-            setTimeout(advanceToNext, 500);
+            // Give brief 300ms pause after speech ends before advancing
+            setTimeout(advanceToNext, 300);
           },
         });
 
@@ -768,6 +778,8 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
   const renderRound1 = () => {
     const currentTheme = LETTER_THEMES[learnIndex % LETTER_THEMES.length];
     const letterProgressPercent = Math.round(((learnIndex + 1) / ALPHABET.length) * 100);
+    const prevLetter = ALPHABET[(learnIndex - 1 + ALPHABET.length) % ALPHABET.length] ?? ALPHABET[0];
+    const nextLetter = ALPHABET[(learnIndex + 1) % ALPHABET.length] ?? ALPHABET[0];
 
     return (
       <ScrollView
@@ -780,7 +792,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        {/* Case Mode Selector (Glossy 3D Candy Pills) */}
+        {/* Case Mode Selector (Glossy 3D Island Stepping Pills) */}
         <View style={[styles.caseModeRow, isWide && styles.caseModeRowWide]}>
           <Pressable
             accessibilityRole="button"
@@ -826,38 +838,85 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
           </Pressable>
         </View>
 
-        {/* Main Learning Card with Dynamic Letter Theme */}
+        {/* Main Learning Section (Displayed directly on top of island) */}
         <View
           style={[
             styles.learnCard,
             isWide && styles.learnCardWide,
-            {
-              borderColor: currentTheme.border,
-              shadowColor: currentTheme.main,
-            },
           ]}
         >
           {cardBurstKey > 0 ? <Burst burstKey={cardBurstKey} count={9} /> : null}
 
-          {/* Top Theme Accent Ribbon */}
-          <View style={[styles.cardHeaderRibbon, { backgroundColor: currentTheme.bgTag }]}>
-            <Text style={[styles.cardThemeTitle, { color: currentTheme.dark }]}>
-              ✨ {currentTheme.name} Letter Explorer ✨
-            </Text>
-          </View>
+          {/* ========================================================== */}
+          {/* HERO BANNER: "A is for Apple" (Shown for all letters A-Z)  */}
+          {/* ========================================================== */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${currentLearnLetter.letter} is for ${currentLearnLetter.word}`}
+            style={({ pressed }) => [
+              styles.heroSentenceCard,
+              {
+                borderColor: currentTheme.border,
+                borderBottomColor: currentTheme.dark,
+              },
+              pressed && styles.pressed,
+            ]}
+            onPress={() => {
+              void playSound('tap');
+              speakCurrentImmediate(currentLearnLetter);
+            }}
+          >
+            <View style={styles.heroSentenceRow}>
+              {/* Big Vibrant Letter Badge */}
+              <View
+                style={[
+                  styles.heroSentenceLetterBadge,
+                  {
+                    backgroundColor: currentTheme.main,
+                    borderColor: '#FFFFFF',
+                    borderBottomColor: currentTheme.dark,
+                  },
+                ]}
+              >
+                <Text style={styles.heroSentenceLetterChar}>
+                  {currentLearnLetter.letter}
+                </Text>
+              </View>
 
-          {/* 3D Candy Letter Toy Block */}
+              {/* Friendly "is for" connecting text */}
+              <View style={styles.heroSentenceConnectorWrap}>
+                <Text style={styles.heroSentenceConnector}>is for</Text>
+                <Text style={styles.heroSentenceSparkle}>✨</Text>
+              </View>
+
+              {/* Corresponding Word & Emoji Badge */}
+              <View
+                style={[
+                  styles.heroSentenceWordBadge,
+                  {
+                    backgroundColor: currentTheme.light,
+                    borderColor: currentTheme.border,
+                    borderBottomColor: currentTheme.dark,
+                  },
+                ]}
+              >
+                <Text style={styles.heroSentenceEmoji}>
+                  {currentLearnLetter.emoji}
+                </Text>
+                <Text style={[styles.heroSentenceWord, { color: currentTheme.dark }]}>
+                  {currentLearnLetter.word}
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+
+          {/* Direct Letter Display (Letter Recognition) */}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Pronounce letter ${currentLearnLetter.letter}`}
             style={({ pressed }) => [
               styles.letterBlock,
               isWide && styles.letterBlockWide,
-              {
-                backgroundColor: currentTheme.light,
-                borderColor: currentTheme.border,
-                borderBottomColor: currentTheme.dark,
-              },
               pressed && styles.letterBlockPressed,
             ]}
             onPress={() => {
@@ -865,9 +924,6 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
               speakCurrentImmediate(currentLearnLetter);
             }}
           >
-            {/* Glossy sheen highlight */}
-            <View style={styles.blockGlossShine} />
-
             <Text
               style={[
                 styles.letterGlyph,
@@ -878,18 +934,18 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
               {formatLetterDisplay(currentLearnLetter, caseMode)}
             </Text>
 
-            {/* Tap to speak mini badge */}
-            <View style={[styles.tapToHearBadge, { backgroundColor: currentTheme.bgTag }]}>
+            {/* Tap to speak mini badge with phonics sound note */}
+            <View style={[styles.tapToHearBadge, { backgroundColor: 'rgba(255, 255, 255, 0.95)', borderColor: currentTheme.border }]}>
               <Text style={[styles.tapToHearText, { color: currentTheme.dark }]}>
-                🔊 Tap to Hear Phonics
+                🔊 Letter {currentLearnLetter.letter} • Sound: "/{currentLearnLetter.sound}/"
               </Text>
             </View>
           </Pressable>
 
-          {/* Phonics Artwork & Word Medallion */}
+          {/* Phonics Artwork & Word Medallion (Word & Object Recognition) */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${currentLearnLetter.letter} for ${currentLearnLetter.word}`}
+            accessibilityLabel={`${currentLearnLetter.letter} is for ${currentLearnLetter.word}`}
             style={({ pressed }) => [styles.phonicsArtworkWrap, pressed && styles.pressed]}
             onPress={() => {
               void playSound('tap');
@@ -907,9 +963,13 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
                 <Text style={[styles.phonicsWordInitial, { color: currentTheme.main }]}>
                   {currentLearnLetter.letter}
                 </Text>
-                {' for '}
-                <Text style={styles.phonicsWordName}>{currentLearnLetter.word}</Text>
+                <Text style={styles.phonicsWordName}>{currentLearnLetter.word.slice(1)}</Text>
               </Text>
+              <View style={[styles.wordPhonicsTag, { backgroundColor: currentTheme.bgTag }]}>
+                <Text style={[styles.wordPhonicsTagText, { color: currentTheme.dark }]}>
+                  {currentLearnLetter.emoji} {currentLearnLetter.word} starts with {currentLearnLetter.letter}!
+                </Text>
+              </View>
             </View>
           </Pressable>
 
@@ -936,7 +996,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
           {/* Big Tactile 3D Candy Audio Button */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Hear letter and sentence"
+            accessibilityLabel={`Hear ${currentLearnLetter.letter} is for ${currentLearnLetter.word}`}
             style={({ pressed }) => [
               styles.heroAudioButton,
               isWide && styles.heroAudioButtonWide,
@@ -953,7 +1013,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
           >
             <Text style={styles.heroAudioIcon}>🔊</Text>
             <Text style={[styles.heroAudioText, isWide && styles.heroAudioTextWide]}>
-              Hear Letter & Phonics! 🎵
+              Hear: {currentLearnLetter.letter} is for {currentLearnLetter.word}! {currentLearnLetter.emoji}
             </Text>
           </Pressable>
 
@@ -969,7 +1029,9 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
               ]}
               onPress={handlePrevLearnLetter}
             >
-              <Text style={[styles.navBtnText, isWide && styles.navBtnTextWide]}>◀ Prev</Text>
+              <Text style={[styles.navBtnText, isWide && styles.navBtnTextWide]}>
+                ◀ Prev ({prevLetter.letter})
+              </Text>
             </Pressable>
 
             <Pressable
@@ -1006,7 +1068,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
               onPress={handleNextLearnLetter}
             >
               <Text style={[styles.navBtnText, isWide && styles.navBtnTextWide]}>
-                {learnIndex === ALPHABET.length - 1 ? '🎉 Finish Round 1 ➔' : 'Next ▶'}
+                {learnIndex === ALPHABET.length - 1 ? '🎉 Finish Round 1 ➔' : `Next (${nextLetter.letter}) ▶`}
               </Text>
             </Pressable>
           </View>
@@ -1038,7 +1100,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
             <Text style={styles.railTitle}>🎈 Touch any letter (A to Z):</Text>
             <View style={[styles.railCurrentBadge, { backgroundColor: currentTheme.bgTag }]}>
               <Text style={[styles.railCurrentBadgeText, { color: currentTheme.dark }]}>
-                ⭐ Selected: {ALPHABET[learnIndex].letter} {ALPHABET[learnIndex].lowercase}
+                ⭐ Selected: {ALPHABET[learnIndex].letter} is for {ALPHABET[learnIndex].word} {ALPHABET[learnIndex].emoji}
               </Text>
             </View>
           </View>
@@ -1075,7 +1137,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
                 <Pressable
                   key={entry.letter}
                   accessibilityRole="button"
-                  accessibilityLabel={`Letter ${entry.letter}`}
+                  accessibilityLabel={`Letter ${entry.letter} is for ${entry.word}`}
                   onPress={() => handleJumpToLetter(idx)}
                   style={[
                     styles.railChip,
@@ -1099,6 +1161,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
                   >
                     {displayChar}
                   </Text>
+                  <Text style={styles.railChipEmoji}>{entry.emoji}</Text>
                 </Pressable>
               );
             })}
@@ -1244,7 +1307,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
             entering={FadeInDown.duration(360).springify()}
             style={[styles.feedbackCenterCard, isWide && styles.feedbackCenterCardWide]}
           >
-            {burstKey > 0 ? <Burst burstKey={burstKey} count={16} /> : null}
+            {burstKey > 0 ? <GrandCelebrationConfetti burstKey={burstKey} count={42} /> : null}
 
             {/* Top Celebration Ribbon */}
             <View style={styles.feedbackCelebrationRibbon}>
@@ -1409,28 +1472,87 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
   };
 
   return (
-    <View
-      style={[
-        styles.root,
-        isDark && styles.rootDark,
-        {
-          paddingTop: Math.max(insets.top, Platform.OS === 'web' ? 12 : 8),
-          paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 12 : 10),
-        },
-      ]}
-    >
-      <DecorativeBackground />
-      <LevelHud
-        title={activeRound === 1 ? 'Level 1: Learn Letters' : 'Level 1: Pick Letters'}
-        emoji="🔤"
-        round={activeRound - 1}
+    <View style={[styles.root, isDark && styles.rootDark]}>
+      <View
+        style={[
+          styles.mainLayout,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === 'web' ? 12 : 8),
+            paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 12 : 10),
+          },
+        ]}
+      >
+        <DecorativeBackground />
+        <LevelHud
+          title={activeRound === 1 ? 'Level 1: Learn Letters' : 'Level 1: Pick Letters'}
+          emoji="🔤"
+          round={activeRound - 1}
+          totalRounds={2}
+          score={score}
+          onExit={onExit}
+          accent={KID.pink}
+        />
+
+        {activeRound === 1 ? renderRound1() : renderRound2()}
+      </View>
+
+      <RoundWelcomeModal
+        visible={showRound1Welcome}
+        roundNumber={1}
         totalRounds={2}
-        score={score}
-        onExit={onExit}
-        accent={KID.pink}
+        levelTitle="Level 1: Alphabet Learn & Pop"
+        roundTitle="Learn Letters A to Z!"
+        roundSubtitle="Listen carefully to each letter and learn A is for Apple!"
+        instructions={[
+          {
+            icon: '🔤',
+            title: 'Learn Each Letter',
+            desc: 'See big and small letters from A all the way to Z.',
+          },
+          {
+            icon: '🍎',
+            title: 'A is for Apple',
+            desc: 'Discover fun words and colorful pictures for every letter.',
+          },
+          {
+            icon: '🔊',
+            title: 'Listen & Repeat',
+            desc: 'Tap any letter or audio button to hear phonics sounds!',
+          },
+        ]}
+        spokenPrompt="Welcome to Level 1! Welcome to Round 1! Learn the alphabet from A to Z! A is for Apple! Tap the button to start!"
+        onStart={handleStartRound1FromModal}
+        accentColor="#00C853"
       />
 
-      {activeRound === 1 ? renderRound1() : renderRound2()}
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={2}
+        levelTitle="Level 1: Alphabet Learn & Pop"
+        roundTitle="Pop the Matching Letters!"
+        roundSubtitle="Listen carefully to each letter and pop the matching bubbles!"
+        instructions={[
+          {
+            icon: '👂',
+            title: 'Listen Carefully',
+            desc: 'Hear the target letter and its fun phonics word.',
+          },
+          {
+            icon: '🔍',
+            title: 'Find the Matching Letter',
+            desc: 'Look through all the floating letter bubbles on screen.',
+          },
+          {
+            icon: '🎉',
+            title: 'Pop & Celebrate!',
+            desc: 'Tap the matching bubble to pop it with huge confetti & score stars!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Can you find and pop the matching letters? Listen to the prompt, tap the correct floating bubble, and pop your way to victory! Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#FF2A6D"
+      />
     </View>
   );
 }
@@ -1526,11 +1648,17 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     height: '100%',
-    backgroundColor: '#F0F4FF',
+    backgroundColor: 'transparent',
     overflow: 'hidden',
+    position: 'relative',
+  },
+  mainLayout: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
   },
   rootDark: {
-    backgroundColor: '#0B1021',
+    backgroundColor: 'transparent',
   },
   pressed: {
     opacity: 0.82,
@@ -1541,75 +1669,47 @@ const styles = StyleSheet.create({
   bgBubble: {
     position: 'absolute',
     borderRadius: 999,
-    opacity: 0.35,
-  },
-  bgBubbleTopLeft: {
-    top: -50,
-    left: -50,
-    width: 220,
-    height: 220,
-    backgroundColor: '#FFD54F', // Sunshine Gold
-  },
-  bgBubbleTopRight: {
-    top: -40,
-    right: -40,
-    width: 200,
-    height: 200,
-    backgroundColor: '#80D8FF', // Sky Blue
-  },
-  bgBubbleBottomLeft: {
-    bottom: -60,
-    left: -40,
-    width: 230,
-    height: 230,
-    backgroundColor: '#FF80AB', // Candy Pink
-  },
-  bgBubbleBottomRight: {
-    bottom: -50,
-    right: -50,
-    width: 210,
-    height: 210,
-    backgroundColor: '#B9F6CA', // Mint Green
+    opacity: 0.25,
   },
   bgSticker: {
     position: 'absolute',
-    opacity: 0.45,
+    opacity: 0.55,
     userSelect: 'none' as any,
   },
   bgCloudLeft: {
     top: 40,
-    left: 20,
-    fontSize: 32,
+    left: 15,
+    fontSize: 28,
   },
   bgCloudRight: {
     top: 50,
-    right: 25,
-    fontSize: 34,
+    right: 20,
+    fontSize: 30,
   },
   bgStar1: {
     top: 130,
-    left: '12%',
-    fontSize: 22,
+    left: '8%',
+    fontSize: 20,
   },
   bgStar2: {
     top: 150,
-    right: '12%',
-    fontSize: 24,
+    right: '8%',
+    fontSize: 22,
   },
   bgStar3: {
     bottom: 120,
-    left: '10%',
-    fontSize: 26,
+    left: '7%',
+    fontSize: 24,
   },
   bgRainbow: {
     bottom: 90,
-    right: '10%',
-    fontSize: 36,
+    right: '8%',
+    fontSize: 30,
   },
   bgBalloon: {
     top: '38%',
-    right: '5%',
-    fontSize: 32,
+    right: '4%',
+    fontSize: 26,
   },
 
   roundScroll: {
@@ -1633,7 +1733,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
 
-  // Case selector row: Glossy 3D Candy Pills
+  // Case selector row: Glossy 3D Island Stepping Pills
   caseModeRow: {
     flexDirection: 'row',
     gap: 10,
@@ -1644,122 +1744,168 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 2,
-    borderColor: '#D1D5DB',
     borderBottomWidth: 4,
-    borderBottomColor: '#9CA3AF',
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    elevation: 3,
   },
   casePillActive: {
-    backgroundColor: '#7C4DFF',
-    borderColor: '#651FFF',
+    backgroundColor: '#00E676',
+    borderColor: '#B9F6CA',
     borderBottomWidth: 4,
-    borderBottomColor: '#4527A0',
-    shadowColor: '#7C4DFF',
-    shadowOpacity: 0.35,
-    shadowRadius: 5,
-    elevation: 4,
+    borderBottomColor: '#00A344',
+    shadowColor: '#00E676',
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 5,
   },
   casePillText: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: '#4B5563',
+    color: '#78350F',
   },
   casePillTextActive: {
     color: '#FFFFFF',
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
   },
 
-  // Main Learning Card
+  // Main Learning Section - Displayed directly on island
   learnCard: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 30,
-    padding: 18,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
     alignItems: 'center',
-    borderWidth: 3.5,
-    shadowOpacity: 0.22,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
-    overflow: 'hidden',
-  },
-  cardHeaderRibbon: {
-    width: '100%',
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    marginBottom: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardThemeTitle: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-    textAlign: 'center',
-  },
-
-  // 3D Candy Toy Letter Block
-  letterBlock: {
-    width: '88%',
-    maxWidth: 290,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 26,
-    borderWidth: 3,
-    borderBottomWidth: 7,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
     position: 'relative',
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 4 },
+  },
+  // Hero "A is for Apple" Sentence Card (Clear letter + word recognition)
+  heroSentenceCard: {
+    width: '100%',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderBottomWidth: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
+  heroSentenceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  heroSentenceLetterBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  heroSentenceLetterChar: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    lineHeight: 30,
+  },
+  heroSentenceConnectorWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  heroSentenceConnector: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: '#37474F',
+    letterSpacing: 0.3,
+  },
+  heroSentenceSparkle: {
+    fontSize: 14,
+  },
+  heroSentenceWordBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  heroSentenceEmoji: {
+    fontSize: 24,
+  },
+  heroSentenceWord: {
+    fontSize: 20,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+
+  // Direct Letter Display (No box)
+  letterBlock: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+    position: 'relative',
+  },
   letterBlockWide: {
-    maxWidth: 380,
-    paddingVertical: 20,
+    paddingVertical: 10,
   },
   letterBlockPressed: {
-    transform: [{ translateY: 3 }],
-    borderBottomWidth: 3,
-  },
-  blockGlossShine: {
-    position: 'absolute',
-    top: 6,
-    left: 12,
-    width: 32,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
-    transform: [{ rotate: '-20deg' }],
+    transform: [{ scale: 0.95 }],
   },
   letterGlyph: {
-    fontSize: 54,
-    lineHeight: 62,
+    fontSize: 78,
+    lineHeight: 88,
     fontWeight: '900',
     textAlign: 'center',
     letterSpacing: 2,
-    textShadowColor: 'rgba(0, 0, 0, 0.08)',
-    textShadowOffset: { width: 1, height: 2 },
-    textShadowRadius: 3,
+    textShadowColor: 'rgba(255, 255, 255, 0.95)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
   },
   letterGlyphWide: {
-    fontSize: 70,
-    lineHeight: 78,
+    fontSize: 92,
+    lineHeight: 102,
   },
   tapToHearBadge: {
     marginTop: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#FFE082',
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 1,
   },
   tapToHearText: {
     fontSize: 11,
@@ -1812,6 +1958,17 @@ const styles = StyleSheet.create({
   phonicsWordName: {
     color: '#37474F',
     fontWeight: '900',
+  },
+  wordPhonicsTag: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginTop: 3,
+    alignSelf: 'flex-start',
+  },
+  wordPhonicsTagText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
 
   // Storybook Sentence Ribbon
@@ -2066,8 +2223,8 @@ const styles = StyleSheet.create({
   },
   railChip: {
     width: 48,
-    height: 48,
-    borderRadius: 24,
+    height: 54,
+    borderRadius: 20,
     borderWidth: 2.5,
     borderColor: '#FFFFFF',
     alignItems: 'center',
@@ -2078,6 +2235,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
     position: 'relative',
+    paddingVertical: 2,
   },
   railChipSelected: {
     borderWidth: 3.5,
@@ -2093,14 +2251,18 @@ const styles = StyleSheet.create({
   },
   railChipText: {
     color: '#FFFFFF',
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '900',
   },
   railChipTextBoth: {
-    fontSize: 15,
+    fontSize: 14,
   },
   railChipTextSelected: {
     color: '#FFFFFF',
+  },
+  railChipEmoji: {
+    fontSize: 12,
+    marginTop: -1,
   },
 
   // Round 1 Completion Celebration Card
@@ -2349,21 +2511,21 @@ const styles = StyleSheet.create({
   },
   speechBubble: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 24,
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderWidth: 3,
-    borderColor: '#7C4DFF',
-    borderBottomWidth: 5,
-    borderBottomColor: '#536DFE',
+    borderBottomWidth: 5.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     marginRight: 10,
     justifyContent: 'space-between',
-    shadowColor: '#7C4DFF',
-    shadowOpacity: 0.2,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.3,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    elevation: 5,
   },
   speechBubbleWide: {
     paddingVertical: 16,

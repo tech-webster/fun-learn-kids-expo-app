@@ -15,7 +15,16 @@ import { RHYMES } from '@/data/learningData';
 import type { RhymeEntry, StarCount } from '@/types/game';
 import { playAnswerFeedback, playCelebration, playSound, speak, stopSpeaking } from '@/utils/audio';
 
-import { Burst, BigButton, LevelHud, clampScore, starsForScore, useGameTimers } from './gameUi';
+import {
+  Burst,
+  BigButton,
+  GrandCelebrationConfetti,
+  LevelHud,
+  clampScore,
+  starsForScore,
+  useGameTimers,
+} from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 export type Level9Props = {
   onComplete: (stars: StarCount, score: number) => void;
@@ -232,6 +241,8 @@ export default function Level9CountWriteSing({ onComplete, onExit }: Level9Props
   const schedule = useGameTimers();
 
   const [mode, setMode] = useState<Mode>('count');
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
   const [countRound, setCountRound] = useState(0);
   const [selectedNum, setSelectedNum] = useState<number | null>(null);
   const [score, setScore] = useState(0);
@@ -262,10 +273,16 @@ export default function Level9CountWriteSing({ onComplete, onExit }: Level9Props
     };
   }, []);
 
+  const handleStartRound2FromModal = useCallback(() => {
+    setShowRound2Welcome(false);
+    playSound('pop');
+    void speak('Trace the number! Follow the dotted guide with your finger!', { interrupt: true });
+  }, []);
+
   /* Voice narration on round start. */
   useEffect(() => {
     if (mode === 'count' && currentChallenge) {
-      const delay = isFirstMountRef.current ? 3200 : 300;
+      const delay = isFirstMountRef.current ? 500 : 100;
       isFirstMountRef.current = false;
       schedule(() => {
         void speak(`Can you count the ${currentChallenge.name}?`);
@@ -281,9 +298,10 @@ export default function Level9CountWriteSing({ onComplete, onExit }: Level9Props
       setSelectedNum(num);
 
       if (num === currentChallenge.count) {
-        playAnswerFeedback(true);
+        playSound('celebrate');
+        setBurstKey((k) => k + 1);
         setScore((prev) => Math.min(100, prev + 20));
-        void speak(`That's right! Exactly ${num} ${currentChallenge.name}!`);
+        void speak(`Woohoo! That's right! Exactly ${num} ${currentChallenge.name}!`);
 
         schedule(() => {
           setSelectedNum(null);
@@ -293,8 +311,8 @@ export default function Level9CountWriteSing({ onComplete, onExit }: Level9Props
             // Counting complete — guide the child through tracing the last number.
             setTraceGuideKey(String(currentChallenge.count));
             setMode('trace');
+            setShowRound2Welcome(true);
             playSound('star');
-            void speak('Great counting! Now let us trace the number together!');
           }
         }, 1400);
       } else {
@@ -309,9 +327,10 @@ export default function Level9CountWriteSing({ onComplete, onExit }: Level9Props
   const handleTraceComplete = useCallback(
     (percent: number) => {
       if (percent >= 50) {
-        playAnswerFeedback(true);
+        playSound('celebrate');
+        setBurstKey((k) => k + 1);
         setScore((prev) => Math.min(100, prev + 20));
-        void speak('Great tracing! Super job!');
+        void speak('Woohoo! Great tracing! Super job!');
 
         schedule(() => {
           setMode('sing');
@@ -488,6 +507,37 @@ export default function Level9CountWriteSing({ onComplete, onExit }: Level9Props
           </View>
         </ScrollView>
       ) : null}
+
+      {burstKey > 0 ? <GrandCelebrationConfetti burstKey={burstKey} count={40} /> : null}
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={3}
+        levelTitle="Level 9: Count, Write & Sing"
+        roundTitle="Trace the Numbers & Letters!"
+        roundSubtitle="Follow the dotted guide with your finger to write!"
+        instructions={[
+          {
+            icon: '👆',
+            title: 'Touch the Screen',
+            desc: 'Place your finger on the starting dot.',
+          },
+          {
+            icon: '✍️',
+            title: 'Trace along the Guide',
+            desc: 'Follow the glowing line smoothly to draw the shape.',
+          },
+          {
+            icon: '🎉',
+            title: 'Score & Sing Along!',
+            desc: 'Complete the trace to celebrate and unlock cheerful nursery rhymes!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Trace the numbers and letters! Follow the dotted line with your finger. Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#1E88E5"
+      />
     </View>
   );
 }
@@ -495,7 +545,7 @@ export default function Level9CountWriteSing({ onComplete, onExit }: Level9Props
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#E3F2FD',
+    backgroundColor: 'transparent',
   },
   contentScroll: {
     alignItems: 'center',
@@ -505,13 +555,19 @@ const styles = StyleSheet.create({
   countCard: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 26,
-    borderWidth: 4,
-    borderColor: '#90CAF9',
+    borderWidth: 3,
+    borderBottomWidth: 6,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     padding: 20,
     alignItems: 'center',
     marginVertical: 10,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 6,
   },
   countTitle: {
     fontSize: 20,

@@ -31,11 +31,13 @@ import { playSound, speak, speakNumber, stopSpeaking } from '@/utils/audio';
 import {
   BigButton,
   Burst,
+  GrandCelebrationConfetti,
   LevelHud,
   candyColor,
   starsForScore,
   useGameTimers,
 } from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 /* -------------------------------------------------------------------------- */
 /*                                    Types                                   */
@@ -169,6 +171,7 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
   const [learnIndex, setLearnIndex] = useState(0);
 
   // Round 2 (Pick) State
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [qIndex, setQIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
@@ -200,7 +203,7 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
         isFirstMountRef.current = false;
         const timer = setTimeout(() => {
           void speakNumber(currentLearnNumber.value);
-        }, 3200);
+        }, 500);
         return () => clearTimeout(timer);
       } else {
         void speakNumber(currentLearnNumber.value);
@@ -210,10 +213,10 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
 
   // Voice prompt when quiz question begins
   useEffect(() => {
-    if (activeRound === 2 && currentQuiz) {
-      void speak(`Can you find the number ${currentQuiz.target}?`);
+    if (activeRound === 2 && currentQuiz && !showRound2Welcome) {
+      void speak(`Can you find the number ${currentQuiz.target}?`, { pitch: 1.1, rate: 0.96 });
     }
-  }, [activeRound, currentQuiz]);
+  }, [activeRound, currentQuiz, showRound2Welcome]);
 
   const handleNextLearnNumber = () => {
     void playSound('tap');
@@ -228,8 +231,19 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
   const handleStartQuiz = () => {
     void playSound('celebrate');
     setActiveRound(2);
+    setShowRound2Welcome(true);
     setQIndex(0);
     setScore(50); // reward for exploring Round 1
+  };
+
+  const handleStartRound2FromModal = () => {
+    setShowRound2Welcome(false);
+    void playSound('pop');
+    if (quizQuestions[0]) {
+      setTimeout(() => {
+        void speak(`Can you find the number ${quizQuestions[0].target}?`, { pitch: 1.1, rate: 0.96 });
+      }, 300);
+    }
   };
 
   const finishLevel = useCallback(
@@ -253,13 +267,13 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
         setLocked(true);
         setPoppedId(bubble.id);
         setBurstKey((k) => k + 1);
-        void playSound('pop');
+        void playSound('celebrate');
 
         const points = Math.max(10, 20 - wrongCount * 2);
         const nextScore = Math.min(100, score + points);
         setScore(nextScore);
 
-        setFeedback(`Awesome! That's number ${currentQuiz.target}! ⭐`);
+        setFeedback(`🎉 Woohoo! That's number ${currentQuiz.target}! ⭐`);
 
         let numAdvanced = false;
         const advanceNum = () => {
@@ -277,8 +291,9 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
           }
         };
 
-        void speak(`Great job! That is number ${currentQuiz.target}!`, {
+        void speak(`Woohoo! Great job! That is number ${currentQuiz.target}!`, {
           interrupt: true,
+          pitch: 1.15,
           onDone: () => {
             setTimeout(advanceNum, 500);
           },
@@ -463,6 +478,8 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
             <Text style={styles.feedbackText}>{feedback}</Text>
           </Animated.View>
         ) : null}
+
+        <GrandCelebrationConfetti burstKey={burstKey} count={40} />
       </View>
     );
   };
@@ -485,6 +502,35 @@ export default function Level5NumberAdventure({ onComplete, onExit }: Level5Numb
       />
 
       {activeRound === 1 ? renderRound1() : renderRound2()}
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={2}
+        levelTitle="Level 5: Number Adventure"
+        roundTitle="Pop the Matching Numbers!"
+        roundSubtitle="Listen to the number and pop the matching floating bubble!"
+        instructions={[
+          {
+            icon: '👂',
+            title: 'Listen to the Number',
+            desc: 'Hear the target number pronounced aloud.',
+          },
+          {
+            icon: '🔍',
+            title: 'Find the Number Bubble',
+            desc: 'Look at the floating numbered bubbles.',
+          },
+          {
+            icon: '🎉',
+            title: 'Pop & Score Stars!',
+            desc: 'Tap the correct bubble to pop it and trigger flying confetti!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Number Bubble Hunt! Listen to the number, find the matching floating bubble, and pop it to score points! Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#FF9800"
+      />
     </View>
   );
 }
@@ -575,7 +621,7 @@ function NumberBubble({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#FFF9E6',
+    backgroundColor: 'transparent',
   },
   pressed: {
     opacity: 0.8,
@@ -597,38 +643,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 2,
-    borderColor: '#FFE0B2',
+    borderBottomWidth: 3.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
   },
   tierPillActive: {
-    backgroundColor: '#FF9800',
-    borderColor: '#E65100',
+    backgroundColor: '#00E676',
+    borderColor: '#B9F6CA',
+    borderBottomColor: '#00A344',
   },
   tierPillText: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#E65100',
+    color: '#78350F',
   },
   tierPillTextActive: {
     color: '#FFFFFF',
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
   },
 
   // Main Learning Card
   learnCard: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 24,
     padding: 16,
     alignItems: 'center',
     borderWidth: 3,
-    borderColor: '#FFCC80',
-    shadowColor: '#FF9800',
-    shadowOpacity: 0.15,
+    borderBottomWidth: 6,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.28,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    elevation: 6,
   },
   numberGlyphWrap: {
     backgroundColor: '#FFF3E0',

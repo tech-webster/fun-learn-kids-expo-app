@@ -48,13 +48,13 @@ export interface AudioSettings {
   voiceIdentifier: string | null;
 }
 
-/** Child-friendly defaults: simple Indian English, clear and gentle pace. */
+/** Child-friendly defaults: simple Indian English, clear, energetic, and delay-free. */
 export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = Object.freeze({
   soundEnabled: true,
   musicEnabled: true,
   hapticsEnabled: true,
   speechEnabled: true,
-  speechRate: 0.82,
+  speechRate: 0.96,
   speechPitch: 1.05,
   speechVolume: 1,
   language: 'en-IN',
@@ -144,7 +144,9 @@ export function applyParentSettings(
     ...(settings.musicEnabled !== undefined && { musicEnabled: settings.musicEnabled }),
     ...(settings.hapticsEnabled !== undefined && { hapticsEnabled: settings.hapticsEnabled }),
     ...(settings.speechEnabled !== undefined && { speechEnabled: settings.speechEnabled }),
-    ...(settings.speechRate !== undefined && { speechRate: settings.speechRate }),
+    ...(settings.speechRate !== undefined && {
+      speechRate: settings.speechRate <= 0.85 ? 0.96 : settings.speechRate,
+    }),
     ...(settings.speechPitch !== undefined && { speechPitch: settings.speechPitch }),
     ...(settings.speechVolume !== undefined && { speechVolume: settings.speechVolume }),
   });
@@ -155,32 +157,44 @@ export function applyParentSettings(
 /* -------------------------------------------------------------------------- */
 
 let preferredVoice: string | null = null;
+let cachedWebVoice: SpeechSynthesisVoice | null = null;
 let voicesResolved = false;
 let voicePromise: Promise<string | null> | null = null;
+let cancelTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Pick the best available English voice, prioritizing clear Indian English (en-IN),
- * followed by clear Commonwealth English (en-GB), and falling back to any clear English voice.
+ * Pick the best available English voice, prioritizing fast on-device local voices
+ * for zero network delay, followed by clear Indian English (en-IN), Commonwealth
+ * English (en-GB), and crisp standard English.
  */
-function scoreVoice(voice: Voice): number {
+function scoreVoice(voice: Voice & { localService?: boolean; default?: boolean }): number {
   let score = 0;
   const language = (voice.language ?? '').toLowerCase().replace(/_/g, '-');
   const name = (voice.name ?? '').toLowerCase();
 
+  // Massive priority boost for on-device local voices!
+  // Remote/cloud voices stream over HTTP and introduce 1.5s - 3s latency before starting.
+  // Local voices synthesize immediately in milliseconds with zero delay.
+  if ((voice as any).localService === true) {
+    score += 100;
+  } else if ((voice as any).localService === false) {
+    score -= 40;
+  }
+
   // Strongly prioritize Indian English (en-IN)
   if (language === 'en-in' || language.startsWith('en-in')) {
-    score += 40;
+    score += 45;
   } else if (language.startsWith('hi-in') || language.startsWith('hi')) {
     // Some TTS engines package Indian English under bilingual Hindi-India engines
     score += 15;
   } else if (language.startsWith('en-gb') || language.startsWith('en-uk')) {
     // British English phonetics align closely with Indian English school curriculum
-    score += 8;
-  } else if (language.startsWith('en')) {
-    score += 3;
+    score += 20;
+  } else if (language.startsWith('en-us') || language.startsWith('en')) {
+    score += 15;
   }
 
-  // Common Indian English voice names across Windows, Android, iOS, and Web:
+  // Common high-quality Indian English voice names across Windows, Android, iOS, and Web:
   // Windows: Microsoft Heera, Microsoft Ravi, Microsoft Neerja, Microsoft Prabhat
   // Android / Google: en-in-x-*, Google Indian English, India
   // iOS / macOS: Rishi, Sangeeta, Veena, Lekha, Priya, Ananya
@@ -202,15 +216,38 @@ function scoreVoice(voice: Voice): number {
   }
 
   if (voice.quality === Speech.VoiceQuality.Enhanced) {
-    score += 4;
+    score += 10;
   }
 
-  // Any English voice gets bonus over non-English
-  if (language.startsWith('en')) {
+  if ((voice as any).default === true) {
     score += 5;
   }
 
   return score;
+}
+
+function pickBestWebVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  if (!voices || voices.length === 0) return null;
+  const sorted = [...voices].sort((a, b) => {
+    const scoreA = scoreVoice({
+      identifier: a.voiceURI || a.name,
+      name: a.name,
+      quality: Speech.VoiceQuality.Default,
+      language: a.lang,
+      localService: a.localService,
+      default: a.default,
+    } as any);
+    const scoreB = scoreVoice({
+      identifier: b.voiceURI || b.name,
+      name: b.name,
+      quality: Speech.VoiceQuality.Default,
+      language: b.lang,
+      localService: b.localService,
+      default: b.default,
+    } as any);
+    return scoreB - scoreA;
+  });
+  return sorted[0] ?? null;
 }
 
 async function resolveVoice(): Promise<string | null> {
@@ -226,22 +263,8 @@ async function resolveVoice(): Promise<string | null> {
       if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         const webVoices = window.speechSynthesis.getVoices();
         if (webVoices && webVoices.length > 0) {
-          const sorted = [...webVoices].sort((a, b) => {
-            const scoreA = scoreVoice({
-              identifier: a.voiceURI || a.name,
-              name: a.name,
-              quality: Speech.VoiceQuality.Default,
-              language: a.lang,
-            });
-            const scoreB = scoreVoice({
-              identifier: b.voiceURI || b.name,
-              name: b.name,
-              quality: Speech.VoiceQuality.Default,
-              language: b.lang,
-            });
-            return scoreB - scoreA;
-          });
-          const best = sorted[0];
+          const best = pickBestWebVoice(webVoices);
+          cachedWebVoice = best;
           preferredVoice = best ? best.voiceURI || best.name : null;
           voicesResolved = true;
           return preferredVoice;
@@ -287,6 +310,7 @@ void resolveVoice();
 if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = () => {
     voicesResolved = false;
+    cachedWebVoice = null;
     void resolveVoice();
   };
 }
@@ -367,18 +391,22 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<b
 
     // Web platform: direct window.speechSynthesis gives immediate zero-delay playback
     if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      if (shouldInterrupt) {
-        activeUtterances.clear();
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // Ignore
-        }
+      if (cancelTimeoutId) {
+        clearTimeout(cancelTimeoutId);
+        cancelTimeoutId = null;
       }
-      try {
-        window.speechSynthesis.resume();
-      } catch {
-        // Ignore
+
+      // Explicitly match and bind the best fast local voice on Web
+      let matchedVoice = cachedWebVoice;
+      if (!matchedVoice) {
+        const webVoices = window.speechSynthesis.getVoices();
+        if (webVoices && webVoices.length > 0) {
+          matchedVoice = pickBestWebVoice(webVoices);
+          cachedWebVoice = matchedVoice;
+          if (matchedVoice) {
+            preferredVoice = matchedVoice.voiceURI || matchedVoice.name;
+          }
+        }
       }
 
       const synthUtterance = new SpeechSynthesisUtterance(utterance);
@@ -386,44 +414,12 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<b
       synthUtterance.pitch = clamp(options.pitch ?? currentSettings.speechPitch, 0.5, 1.5);
       synthUtterance.volume = clamp(options.volume ?? currentSettings.speechVolume, 0, 1);
 
-      // Explicitly match and bind the best English voice on Web
-      const webVoices = window.speechSynthesis.getVoices();
-      let matchedVoice: SpeechSynthesisVoice | null = null;
-      if (webVoices && webVoices.length > 0) {
-        const targetVoiceId = getPreferredVoice();
-        if (targetVoiceId) {
-          matchedVoice =
-            webVoices.find(
-              (v) => (v.voiceURI && v.voiceURI === targetVoiceId) || v.name === targetVoiceId,
-            ) ?? null;
-        }
-
-        if (!matchedVoice) {
-          const sorted = [...webVoices].sort((a, b) => {
-            const scoreA = scoreVoice({
-              identifier: a.voiceURI || a.name,
-              name: a.name,
-              quality: Speech.VoiceQuality.Default,
-              language: a.lang,
-            });
-            const scoreB = scoreVoice({
-              identifier: b.voiceURI || b.name,
-              name: b.name,
-              quality: Speech.VoiceQuality.Default,
-              language: b.lang,
-            });
-            return scoreB - scoreA;
-          });
-          matchedVoice = sorted[0] ?? null;
-        }
-      }
-
       if (matchedVoice) {
         synthUtterance.voice = matchedVoice;
         synthUtterance.lang = matchedVoice.lang || options.language || currentSettings.language || 'en-IN';
       } else {
         const navLang = typeof navigator !== 'undefined' ? navigator.language : 'en-US';
-        synthUtterance.lang = options.language ?? (navLang.startsWith('en') ? navLang : 'en-US');
+        synthUtterance.lang = options.language ?? (navLang && navLang.startsWith('en') ? navLang : 'en-US');
       }
 
       synthUtterance.onstart = () => {
@@ -435,20 +431,59 @@ export async function speak(text: string, options: SpeakOptions = {}): Promise<b
         options.onDone?.();
       };
 
-      synthUtterance.onerror = () => {
+      synthUtterance.onerror = (e) => {
         activeUtterances.delete(synthUtterance);
-        options.onError?.(new Error('Speech synthesis error'));
+        if ((e as any)?.error !== 'canceled') {
+          options.onError?.(new Error('Speech synthesis error'));
+        }
       };
 
       // Keep strong reference in set so GC does not collect it mid-speech
       activeUtterances.add(synthUtterance);
-      window.speechSynthesis.speak(synthUtterance);
+
+      const executeSpeak = () => {
+        try {
+          // Unfreeze Chrome speech queue if paused
+          window.speechSynthesis.resume();
+          window.speechSynthesis.speak(synthUtterance);
+        } catch (err) {
+          warn('speechSynthesis.speak failed', err);
+          activeUtterances.delete(synthUtterance);
+        }
+      };
+
+      const isBusy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+
+      if (shouldInterrupt && isBusy) {
+        // Only cancel if actually busy
+        activeUtterances.clear();
+        try {
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.resume();
+        } catch {
+          // Ignore
+        }
+        // Small 25ms timeout allows Chromium IPC audio pipeline to process cancellation cleanly
+        // preventing dropped or stalled utterances
+        cancelTimeoutId = setTimeout(() => {
+          cancelTimeoutId = null;
+          executeSpeak();
+        }, 25);
+      } else {
+        // Idle: play immediately with 0ms delay!
+        executeSpeak();
+      }
+
       return true;
     }
 
-    // Native platforms: stop immediately if interrupt is desired, then speak
+    // Native platforms: await stop before speaking so Android TTS queue does not collide
     if (shouldInterrupt) {
-      void Speech.stop().catch(() => undefined);
+      try {
+        await Speech.stop();
+      } catch {
+        // Ignore
+      }
     }
     Speech.speak(utterance, speechOptions(options));
     return true;
@@ -464,9 +499,15 @@ const activeUtterances = new Set<SpeechSynthesisUtterance>();
 /** Stop all speech and clear the queue. */
 export async function stopSpeaking(): Promise<void> {
   try {
+    if (cancelTimeoutId) {
+      clearTimeout(cancelTimeoutId);
+      cancelTimeoutId = null;
+    }
     if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       activeUtterances.clear();
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
       return;
     }
     await Speech.stop();
@@ -555,27 +596,27 @@ export function estimateSyllables(text: string): number {
 
 /**
  * Calculates a calibrated speech rate so that every letter utterance
- * finishes in the exact same fixed duration (0.9 seconds) regardless of word length.
+ * finishes in a natural, consistent duration (~0.9 seconds) regardless of word length.
  */
 export function getLetterConsistentRate(
   letter: string,
   word?: string,
-  targetDurationSec: number = 1.1,
+  targetDurationSec: number = 0.9,
 ): number {
   const upper = letter.toUpperCase();
   const syllables =
     ALPHABET_SYLLABLE_MAP[upper] ??
     estimateSyllables(word ? `${upper} for ${word}` : upper);
 
-  // Child-friendly conversational pacing is ~3.0 syllables per second.
-  const safeDuration = clamp(targetDurationSec, 0.8, 1.8);
-  const targetRate = (syllables / (3.0 * safeDuration)) * currentSettings.speechRate;
-  return clamp(targetRate, 0.72, 0.88);
+  // Child-friendly conversational pacing is ~3.5 syllables per second.
+  const safeDuration = clamp(targetDurationSec, 0.6, 1.2);
+  const targetRate = (syllables / (3.5 * safeDuration)) * currentSettings.speechRate;
+  return clamp(targetRate, 0.92, 1.05);
 }
 
 /**
  * Say a letter on its own, optionally followed by its phonics word: "A for Apple."
- * Pronounced slowly and clearly with Indian English phonetics.
+ * Pronounced clearly and crisply with Indian English phonetics.
  */
 export function speakLetter(
   letter: string,
@@ -585,30 +626,30 @@ export function speakLetter(
   const upper = letter.toUpperCase();
   const text = word ? `${upper} for ${word}.` : `${upper}.`;
   const useFixedDuration = options?.fixedDuration !== false;
-  const targetSec = options?.targetDurationSec ?? 1.1;
-  const rate = useFixedDuration ? getLetterConsistentRate(upper, word, targetSec) : 0.82;
+  const targetSec = options?.targetDurationSec ?? 0.9;
+  const rate = useFixedDuration ? getLetterConsistentRate(upper, word, targetSec) : 0.96;
   return speak(text, { interrupt: options?.interrupt !== false, rate, language: 'en-IN' });
 }
 
 /** Say the letter, its sound and its example word: "A. ah. A is for Apple." */
 export function speakAlphabetEntry(entry: AlphabetEntry): Promise<boolean> {
-  return speakLetter(entry.letter, entry.word, { targetDurationSec: 1.1 });
+  return speakLetter(entry.letter, entry.word, { targetDurationSec: 0.9 });
 }
 
 /**
  * Speaks the full letter learning text: letter name and descriptive sentence.
  * E.g., "E for Elephant. Elephants have big ears!"
- * Pronounced slowly and clearly in simple Indian English.
+ * Pronounced clearly, cheerfully, and promptly.
  */
 export function speakAlphabetLearn(
   entry: AlphabetEntry,
   options?: SpeakOptions,
 ): Promise<boolean> {
   const cleanSentence = entry.sentence.replace(/^[A-Z] is for [^.]+\.\s*/i, '').trim();
-  const text = `${entry.letter} for ${entry.word}. ${cleanSentence}`;
+  const text = `${entry.letter} is for ${entry.word}! ${cleanSentence}`;
   return speak(text, {
     interrupt: true,
-    rate: 0.82,
+    rate: 0.96,
     language: 'en-IN',
     ...options,
   });
@@ -622,12 +663,12 @@ export function speakNumber(value: number): Promise<boolean> {
   } catch {
     word = String(value);
   }
-  return speak(`${value}. ${word}.`, { interrupt: true, rate: 0.82, language: 'en-IN' });
+  return speak(`${value}. ${word}.`, { interrupt: true, rate: 0.96, language: 'en-IN' });
 }
 
 /** Say a word clearly, with a short pause before it. */
 export function speakWord(word: string): Promise<boolean> {
-  return speak(`${word}.`, { interrupt: true, rate: 0.82, language: 'en-IN' });
+  return speak(`${word}.`, { interrupt: true, rate: 0.96, language: 'en-IN' });
 }
 
 /**
@@ -644,16 +685,16 @@ export function speakSpelling(word: string): Promise<boolean> {
   }
   return speak(`${letters.join(', ')}. ${word}!`, {
     interrupt: true,
-    rate: 0.76,
+    rate: 0.92,
     language: 'en-IN',
   });
 }
 
-/** Read a definition / fun fact slowly. */
+/** Read a definition / fun fact clearly and naturally. */
 export function speakExplanation(text: string): Promise<boolean> {
   return speak(text, {
     interrupt: true,
-    rate: Math.min(currentSettings.speechRate, 0.85),
+    rate: Math.min(currentSettings.speechRate, 1.0),
   });
 }
 
@@ -702,7 +743,8 @@ export type SoundEffect =
   | 'unlock'
   | 'celebrate'
   | 'whoosh'
-  | 'chime';
+  | 'chime'
+  | 'clap';
 
 /**
  * Anything that can play a sound effect. Implement this with `expo-audio` when
@@ -769,6 +811,7 @@ function spokenFallback(effect: SoundEffect): string | null {
     case 'pop':
     case 'whoosh':
     case 'chime':
+    case 'clap':
       // These are decorative; never talk over the child's interaction.
       return null;
   }
@@ -893,6 +936,9 @@ function triggerVibrationForEffect(effect: SoundEffect): void {
       break;
     case 'chime':
       triggerVibration('medium');
+      break;
+    case 'clap':
+      triggerVibration('celebrate');
       break;
   }
 }
@@ -1281,6 +1327,42 @@ function synthesizeChime(sr = 22050): Float32Array {
 }
 
 /**
+ * CLAP — Cheerful rhythmic handclapping / applause (kids celebrating).
+ * Multiple crisp, energetic hand claps with warm body thumps and realistic impact bursts.
+ */
+function synthesizeClap(sr = 22050): Float32Array {
+  const dur = 0.70;
+  const len = Math.floor(dur * sr);
+  const out = new Float32Array(len);
+  // 5 joyful rhythmic hand claps in a quick cheering pattern: clap, clap, clap-clap-clap!
+  const claps = [0.00, 0.12, 0.24, 0.36, 0.48];
+  let noiseState = 0x5a1f2b3c;
+  function nextNoise(): number {
+    noiseState ^= noiseState << 13;
+    noiseState ^= noiseState >>> 17;
+    noiseState ^= noiseState << 5;
+    return ((noiseState & 0x7fffffff) / 0x3fffffff) - 1.0;
+  }
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    let s = 0;
+    for (let cIdx = 0; cIdx < claps.length; cIdx++) {
+      const clapStart = claps[cIdx];
+      if (t >= clapStart && t < clapStart + 0.11) {
+        const lt = t - clapStart;
+        const env = Math.exp(-lt * 45);
+        const noise = nextNoise();
+        const thump = Math.sin(2 * Math.PI * 350 * lt) * Math.exp(-lt * 35) * 0.45;
+        s += (noise * 0.60 + thump) * env * 0.65;
+      }
+    }
+    out[i] = s;
+  }
+  return out;
+}
+
+/**
  * Preschool gentle cartoon marimba & music box BGM loop in C major pentatonic.
  * Warm, cheerful, rich harmonics, completely seamless 6.4s loop.
  */
@@ -1374,6 +1456,9 @@ export function getSfxWav(effect: SoundEffect): string {
       break;
     case 'chime':
       samples = synthesizeChime();
+      break;
+    case 'clap':
+      samples = synthesizeClap();
       break;
   }
   const uri = encodeWav(samples, 22050);
@@ -1571,6 +1656,22 @@ function playSynthesizedSound(effect: SoundEffect): boolean {
         gain2.gain.setValueAtTime(0.24, start + 0.14);
         gain2.gain.exponentialRampToValueAtTime(0.001, start + 0.38);
         osc2.connect(gain2); gain2.connect(ctx.destination); osc2.start(start + 0.14); osc2.stop(start + 0.39);
+        return true;
+      }
+
+      // 👏 CLAP — Cheerful rhythmic handclapping
+      case 'clap': {
+        const sr = ctx.sampleRate || 22050;
+        const samples = synthesizeClap(sr);
+        const buf = ctx.createBuffer(1, samples.length, sr);
+        buf.getChannelData(0).set(samples);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.55, start);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(start);
         return true;
       }
 
@@ -1881,6 +1982,9 @@ export function unlockAudioContext(): void {
         // Ignore
       }
     }
+    if (!voicesResolved) {
+      void resolveVoice();
+    }
     // If music is enabled and not playing, start it on this gesture
     if (currentSettings.musicEnabled && !isMusicPlaying()) {
       startBackgroundMusic();
@@ -2005,7 +2109,7 @@ export async function playWelcomeAdventureGreeting(): Promise<boolean> {
   const welcomeText = "Welcome to Kids Learning Adventure! Choose a level to start playing and learning!";
   return speak(welcomeText, {
     interrupt: true,
-    rate: 0.86,
+    rate: 0.96,
     pitch: 1.08,
     language: 'en-IN',
   });
@@ -2138,22 +2242,22 @@ export async function playIntroPageWelcome(): Promise<void> {
   }
 
   // --- Staggered sparkle sound effects ---
-  setTimeout(() => { void playSound('pop'); }, 500);
-  setTimeout(() => { void playSound('chime'); }, 900);
-  setTimeout(() => { void playSound('star'); }, 1300);
+  setTimeout(() => { void playSound('pop'); }, 150);
+  setTimeout(() => { void playSound('chime'); }, 300);
+  setTimeout(() => { void playSound('star'); }, 450);
 
-  // --- Spoken welcome greeting at 1.4s (after fanfare settles) ---
+  // --- Spoken welcome greeting starting promptly without delay ---
   setTimeout(() => {
     void speak(
       'Hello! Welcome to Fun Learn Kids! Tap to Play and start your adventure!',
       {
         interrupt: false,
-        rate: 0.9,
+        rate: 0.96,
         pitch: 1.12,
         language: 'en-IN',
       },
     );
-  }, 1400);
+  }, 480);
 }
 
 /**
@@ -2165,7 +2269,7 @@ export async function playLearningHubGreeting(): Promise<boolean> {
   const hubText = "Welcome to Learning Hub! Explore letters, numbers, words, and rhymes!";
   return speak(hubText, {
     interrupt: true,
-    rate: 0.86,
+    rate: 0.96,
     pitch: 1.08,
     language: 'en-IN',
   });

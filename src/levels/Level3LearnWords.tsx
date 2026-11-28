@@ -29,7 +29,16 @@ import {
   speakLetter,
   stopSpeaking,
 } from '@/utils/audio';
-import { Burst, BigButton, LevelHud, clampScore, starsForScore, useGameTimers } from './gameUi';
+import {
+  Burst,
+  BigButton,
+  GrandCelebrationConfetti,
+  LevelHud,
+  clampScore,
+  starsForScore,
+  useGameTimers,
+} from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 import type { StarCount } from '@/types/game';
 
@@ -217,6 +226,7 @@ export default function Level3LearnWords({ onComplete, onExit }: Level3Props) {
   );
 
   // Quiz state
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [questions, setQuestions] = useState<QuizQuestion[]>(() => generateQuizQuestions());
   const [qIdx, setQIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -274,25 +284,37 @@ export default function Level3LearnWords({ onComplete, onExit }: Level3Props) {
     setScore(0);
     setQuizCompleted(false);
     setMode('quiz');
+    setShowRound2Welcome(true);
+  };
+
+  const handleStartRound2FromModal = () => {
+    setShowRound2Welcome(false);
+    playSound('pop');
+    if (questions[0]) {
+      setTimeout(() => {
+        speak(`Can you find the ${questions[0].targetName}?`, { pitch: 1.1, rate: 0.95 });
+      }, 300);
+    }
   };
 
   // Speak current quiz prompt
   const currentQ = questions[qIdx];
   useEffect(() => {
-    if (mode === 'quiz' && currentQ && !quizCompleted) {
+    if (mode === 'quiz' && currentQ && !quizCompleted && !showRound2Welcome) {
       const prompt = `Can you find the ${currentQ.targetName}?`;
       setGameTimeout(() => {
         speak(prompt, { pitch: 1.1, rate: 0.95 });
       }, 400);
     }
-  }, [mode, currentQ, qIdx, quizCompleted, setGameTimeout]);
+  }, [mode, currentQ, qIdx, quizCompleted, showRound2Welcome, setGameTimeout]);
 
   // Handle quiz option tap
   const handleOptionTap = (isCorrect: boolean) => {
     if (quizCompleted || !currentQ) return;
 
     if (isCorrect) {
-      playAnswerFeedback(true);
+      playSound('celebrate');
+      void speak(`Woohoo! That's the ${currentQ.targetName}! Great job!`, { interrupt: true, pitch: 1.15 });
       setScore((s) => s + 100);
       setBurstKey((k) => k + 1);
       setBurstActive(true);
@@ -479,7 +501,7 @@ export default function Level3LearnWords({ onComplete, onExit }: Level3Props) {
       {/* QUIZ MODE */}
       {mode === 'quiz' && currentQ && (
         <View style={styles.quizContainer}>
-          {burstActive && <Burst burstKey={burstKey} count={16} />}
+          {burstActive && <GrandCelebrationConfetti burstKey={burstKey} count={40} />}
 
           {/* Question Banner */}
           <Animated.View entering={FadeIn.duration(300)} style={styles.quizHeader}>
@@ -524,6 +546,35 @@ export default function Level3LearnWords({ onComplete, onExit }: Level3Props) {
           )}
         </View>
       )}
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={2}
+        levelTitle="Level 3: Learn Words"
+        roundTitle="Picture Word Quiz!"
+        roundSubtitle="Listen to each question and find the matching picture card!"
+        instructions={[
+          {
+            icon: '👂',
+            title: 'Listen to the Word',
+            desc: 'Hear which picture word you need to find.',
+          },
+          {
+            icon: '🖼️',
+            title: 'Spot the Matching Card',
+            desc: 'Look at the 4 picture options and choose the right one.',
+          },
+          {
+            icon: '🎉',
+            title: 'Celebrate with Stars!',
+            desc: 'Earn points and huge confetti celebrations for correct answers!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Picture Word Quiz! Listen carefully to the word, then tap the matching picture card to score points and celebrate! Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#E65100"
+      />
     </View>
   );
 }
@@ -531,27 +582,33 @@ export default function Level3LearnWords({ onComplete, onExit }: Level3Props) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#FFFDE7',
+    backgroundColor: 'transparent',
   },
   modeTabBar: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 8,
     gap: 10,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderBottomWidth: 2,
     borderBottomColor: '#FFE082',
   },
   modeTab: {
     flex: 1,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: '#FFF8E1',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modeTabActive: {
-    backgroundColor: '#FF6F00',
+    backgroundColor: '#00E676',
+    borderColor: '#B9F6CA',
+    borderBottomColor: '#00A344',
   },
   modeTabText: {
     fontSize: 15,

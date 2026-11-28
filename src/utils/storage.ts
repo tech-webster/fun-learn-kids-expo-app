@@ -101,7 +101,7 @@ export function createDefaultSettings(): ParentSettings {
     soundEnabled: true,
     musicEnabled: true,
     speechEnabled: true,
-    speechRate: 0.82,
+    speechRate: 0.96,
     speechPitch: 1.05,
     speechVolume: 1,
     hapticsEnabled: true,

@@ -26,7 +26,16 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { playAnswerFeedback, playCelebration, playSound, speak, speakLetter, speakSpelling, stopSpeaking } from '@/utils/audio';
-import { Burst, BigButton, LevelHud, clampScore, starsForScore, useGameTimers } from './gameUi';
+import {
+  Burst,
+  BigButton,
+  GrandCelebrationConfetti,
+  LevelHud,
+  clampScore,
+  starsForScore,
+  useGameTimers,
+} from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 import type { StarCount } from '@/types/game';
 
@@ -218,6 +227,7 @@ export default function Level8PictureDictionary({
   const cardScale = useSharedValue(1);
 
   const [phase, setPhase] = useState<Phase>('browse');
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [categoryId, setCategoryId] = useState<string>(CATEGORIES[0].id);
   const [itemIndex, setItemIndex] = useState(0);
   const [spelling, setSpelling] = useState<SpellingState | null>(null);
@@ -226,6 +236,7 @@ export default function Level8PictureDictionary({
   const [quizIndex, setQuizIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [isAnswerCorrect, setIsAnswerCorrect] = useState<boolean | null>(null);
+  const [burstKey, setBurstKey] = useState(0);
   const [quizScore, setQuizScore] = useState(0);
   const [finalScore, setFinalScore] = useState(0);
   const [finished, setFinished] = useState(false);
@@ -301,9 +312,18 @@ export default function Level8PictureDictionary({
     } else {
       // Category fully explored — hand over to the mini-quiz.
       setPhase('quiz');
+      setShowRound2Welcome(true);
       playSound('star');
     }
   }, [category.items.length, itemIndex, phase]);
+
+  const handleStartRound2FromModal = useCallback(() => {
+    setShowRound2Welcome(false);
+    playSound('pop');
+    if (quizQuestions[0]) {
+      void speak(quizQuestions[0].prompt, { interrupt: true });
+    }
+  }, [quizQuestions]);
 
   const handlePrev = useCallback(() => {
     if (phase !== 'browse') {
@@ -366,6 +386,7 @@ export default function Level8PictureDictionary({
           setPhase('browse');
         } else {
           setPhase('quiz');
+          setShowRound2Welcome(true);
         }
       }
     },
@@ -400,10 +421,12 @@ export default function Level8PictureDictionary({
       };
 
       if (correct) {
-        playAnswerFeedback(true);
+        playSound('celebrate');
+        setBurstKey((k) => k + 1);
         setQuizScore((prev) => prev + 1);
-        void speak('Great job! That is correct!', {
+        void speak('Woohoo! Great job! That is correct!', {
           interrupt: true,
+          pitch: 1.15,
           onDone: () => {
             setTimeout(advanceQuiz, 500);
           },
@@ -631,6 +654,8 @@ export default function Level8PictureDictionary({
             <Text style={styles.quizProgressText}>
               Question {quizIndex + 1} of {quizQuestions.length}
             </Text>
+
+            {isAnswerCorrect && <GrandCelebrationConfetti burstKey={burstKey} count={40} />}
           </Animated.View>
         ) : null}
 
@@ -644,6 +669,35 @@ export default function Level8PictureDictionary({
           </Text>
         </View>
       </ScrollView>
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={2}
+        levelTitle="Level 8: Picture Dictionary"
+        roundTitle="Picture Dictionary Quiz!"
+        roundSubtitle="Test what you learned and match words with their pictures!"
+        instructions={[
+          {
+            icon: '👂',
+            title: 'Listen to the Question',
+            desc: 'Hear which picture word you need to identify.',
+          },
+          {
+            icon: '🖼️',
+            title: 'Pick the Picture Option',
+            desc: 'Find the picture card that matches the word.',
+          },
+          {
+            icon: '🎉',
+            title: 'Score & Celebrate!',
+            desc: 'Collect stars and enjoy colourful confetti celebrations!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Picture Dictionary Quiz! Look at the picture cards and tap the correct choice to score points and celebrate! Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#FB8C00"
+      />
     </View>
   );
 }
@@ -651,7 +705,7 @@ export default function Level8PictureDictionary({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#FFF3E0',
+    backgroundColor: 'transparent',
   },
   scrollContent: {
     alignItems: 'center',
@@ -661,9 +715,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 20,
     fontWeight: '900',
-    color: '#4A3421',
+    color: '#78350F',
     textAlign: 'center',
     marginBottom: 10,
+    textShadowColor: 'rgba(255, 255, 255, 0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
   },
   categoryTabsScroll: {
     alignSelf: 'stretch',
@@ -675,9 +732,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   categoryTab: {
-    borderWidth: 3,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
-    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 18,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -691,23 +750,28 @@ const styles = StyleSheet.create({
   categoryTabText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#546E7A',
+    color: '#78350F',
   },
   categoryTabTextActive: {
     color: '#FFFFFF',
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
   },
   card: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 28,
-    borderWidth: 4,
+    borderWidth: 3,
+    borderBottomWidth: 6,
     borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     padding: 20,
     alignItems: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#F59E0B',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.28,
     shadowRadius: 10,
     elevation: 6,
     marginVertical: 12,

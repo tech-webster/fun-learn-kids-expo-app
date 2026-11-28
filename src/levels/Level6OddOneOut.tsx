@@ -39,11 +39,13 @@ import {
 } from '@/utils/audio';
 import {
   Burst,
+  GrandCelebrationConfetti,
   LevelHud,
   clampScore,
   starsForScore,
   useGameTimers,
 } from './gameUi';
+import RoundWelcomeModal from '@/components/RoundWelcomeModal';
 
 import type { StarCount } from '@/types/game';
 
@@ -280,6 +282,7 @@ export default function Level6OddOneOut({
 
   const totalRounds = ROUNDS.length;
   const [roundIndex, setRoundIndex] = useState(0);
+  const [showRound2Welcome, setShowRound2Welcome] = useState(false);
   const [feedback, setFeedback] = useState<'none' | 'correct' | 'wrong'>('none');
   const [correctCount, setCorrectCount] = useState(0);
   const [score, setScore] = useState(0);
@@ -305,20 +308,37 @@ export default function Level6OddOneOut({
     };
   }, []);
 
+  // Show Round 2 welcome when player enters the 2nd round
+  useEffect(() => {
+    if (roundIndex === 1) {
+      setShowRound2Welcome(true);
+    }
+  }, [roundIndex]);
+
+  const handleStartRound2FromModal = useCallback(() => {
+    setShowRound2Welcome(false);
+    playSound('pop');
+    const current = ROUNDS[1];
+    if (current) {
+      const line = `${current.hint} Which one does not belong?`;
+      schedule(() => void speak(line, { interrupt: true }), 300);
+    }
+  }, [schedule]);
+
   // Round intro voice-over.
   useEffect(() => {
     const current = ROUNDS[roundIndex];
-    if (!current) {
+    if (!current || (roundIndex === 1 && showRound2Welcome)) {
       return;
     }
     playSound('whoosh');
     const line = `${current.hint} Which one does not belong?`;
     if (roundIndex === 0) {
-      schedule(() => void speak(line, { interrupt: true }), 3200);
-    } else {
       schedule(() => void speak(line, { interrupt: true }), 500);
+    } else {
+      schedule(() => void speak(line, { interrupt: true }), 150);
     }
-  }, [roundIndex, schedule]);
+  }, [roundIndex, showRound2Welcome, schedule]);
 
   /** Finish the level: celebrate, then hand the result to the parent. */
   const handleFinish = useCallback(
@@ -352,7 +372,7 @@ export default function Level6OddOneOut({
         setAttempt((prev) => prev + 1);
         setCorrectCount(nextCorrect);
         setScore(clampScore(nextScore));
-        playAnswerFeedback(true);
+        playSound('celebrate');
 
         let advanced = false;
         const advanceRound = () => {
@@ -367,8 +387,9 @@ export default function Level6OddOneOut({
           setRoundIndex((prev) => prev + 1);
         };
 
-        void speak(round.explanation, {
+        void speak(`Woohoo! ${round.explanation}`, {
           interrupt: true,
+          pitch: 1.15,
           onDone: () => {
             setTimeout(advanceRound, 600);
           },
@@ -439,7 +460,7 @@ export default function Level6OddOneOut({
                 onPress={() => handleCardPress(index)}
               />
               {winnerIndex === index ? (
-                <Burst burstKey={`${roundIndex}-${attempt}`} count={12} />
+                <GrandCelebrationConfetti burstKey={`${roundIndex}-${attempt}`} count={40} />
               ) : null}
             </View>
           ))}
@@ -449,6 +470,35 @@ export default function Level6OddOneOut({
           <Text style={styles.wrongHint}>Look again! One is different 💡</Text>
         ) : null}
       </ScrollView>
+
+      <RoundWelcomeModal
+        visible={showRound2Welcome}
+        roundNumber={2}
+        totalRounds={totalRounds}
+        levelTitle="Level 6: Circle the Odd One Out"
+        roundTitle="Odd One Out: Round 2!"
+        roundSubtitle="Find which item doesn't belong with the others!"
+        instructions={[
+          {
+            icon: '👂',
+            title: 'Listen to the Clue',
+            desc: 'Hear the hint describing what makes the group special.',
+          },
+          {
+            icon: '🔍',
+            title: 'Spot the Difference',
+            desc: 'Find the one card that is different from the rest.',
+          },
+          {
+            icon: '🎉',
+            title: 'Tap & Celebrate!',
+            desc: 'Tap the odd item to pop grand confetti and earn gold stars!',
+          },
+        ]}
+        spokenPrompt="Welcome to Round 2! Spot the Odd One Out! Look closely at each card and choose the one that does not belong. Let's play!"
+        onStart={handleStartRound2FromModal}
+        accentColor="#F4511E"
+      />
     </View>
   );
 }
@@ -475,7 +525,7 @@ function shuffle<T>(items: T[]): T[] {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#FFF0E6',
+    backgroundColor: 'transparent',
   },
   scrollContent: {
     alignItems: 'center',
@@ -483,27 +533,33 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   promptCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 24,
-    borderWidth: 4,
-    borderColor: '#FFB74D',
+    borderWidth: 3,
+    borderBottomWidth: 6,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
     paddingHorizontal: 20,
     paddingVertical: 14,
     alignItems: 'center',
     marginVertical: 10,
     width: '100%',
     maxWidth: 460,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+    elevation: 6,
   },
   promptBig: {
     fontSize: 20,
     fontWeight: '900',
-    color: '#37474F',
+    color: '#78350F',
     textAlign: 'center',
   },
   promptHint: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
-    color: '#8D6E63',
+    color: '#92400E',
     marginTop: 4,
   },
   grid: {

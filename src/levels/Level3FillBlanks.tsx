@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -261,6 +262,7 @@ export default function Level3FillBlanks({
 }: Level3FillBlanksProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const gameWidth = Platform.OS === 'web' ? Math.min(width, 480) : width;
   const schedule = useGameTimers();
 
   const [roundIndex, setRoundIndex] = useState(0);
@@ -278,8 +280,8 @@ export default function Level3FillBlanks({
   const finishedRef = useRef(false);
 
   const round = ROUNDS[roundIndex];
-  const tokenSize = Math.max(56, Math.min(72, (width - 92) / 4));
-  const bubbleSize = Math.max(72, Math.min(92, (width - 88) / 3));
+  const tokenSize = Math.max(56, Math.min(72, (gameWidth - 92) / 4));
+  const bubbleSize = Math.max(72, Math.min(92, (gameWidth - 88) / 3));
 
   useEffect(() => {
     return () => {
@@ -642,7 +644,7 @@ function CandidateBubble({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F7F2FF',
+    backgroundColor: 'transparent',
   },
 
   gamePanel: {

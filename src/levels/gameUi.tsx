@@ -119,10 +119,11 @@ export function ExitButton({ onPress }: { onPress: () => void }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Exit level"
-      hitSlop={6}
+      hitSlop={8}
       onPress={onPress}
-      style={({ pressed }) => [styles.exitButton, isDark && styles.exitButtonDark, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.exitButton, isDark && styles.exitButtonDark, pressed && styles.exitButtonPressed]}
     >
+      <View style={styles.exitGlossBevel} />
       <Text style={[styles.exitText, isDark && styles.exitTextDark]}>✕</Text>
     </Pressable>
   );
@@ -147,7 +148,7 @@ export function LevelHud({
   totalRounds,
   score,
   onExit,
-  accent = KID.purple,
+  accent = '#00E5FF',
 }: LevelHudProps) {
   const safeRound = Math.min(Math.max(round, 0), Math.max(totalRounds - 1, 0));
   const { isDark } = useAppTheme();
@@ -157,7 +158,8 @@ export function LevelHud({
       <View style={styles.hudTop}>
         <ExitButton onPress={onExit} />
 
-        <View style={styles.hudTitleWrap}>
+        <View style={[styles.hudTitlePill, isDark && styles.hudTitlePillDark]}>
+          <View style={styles.hudTitleGloss} />
           <Text style={[styles.hudTitle, isDark && styles.hudTitleDark]} numberOfLines={1}>
             {emoji} {title}
           </Text>
@@ -169,31 +171,42 @@ export function LevelHud({
         </View>
 
         <View
-          style={[styles.scorePill, isDark && styles.scorePillDark, { borderColor: accent }]}
+          style={[styles.scorePill, isDark && styles.scorePillDark]}
           accessibilityLabel={`Score ${score} out of 100`}
         >
+          <View style={styles.scorePillGloss} />
           <Text style={styles.scoreStar}>⭐</Text>
           <Text style={[styles.scoreText, isDark && styles.scoreTextDark]}>{score}</Text>
         </View>
       </View>
 
-      <View style={styles.progressRow}>
-        {Array.from({ length: Math.max(totalRounds, 1) }, (_, index) => {
-          const done = index < safeRound;
-          const current = index === safeRound;
-          return (
-            <View
-              key={index}
-              style={[
-                styles.progressSegment,
-                {
-                  backgroundColor: done || current ? accent : isDark ? '#2E2248' : '#EADFF0',
-                  opacity: current ? 1 : done ? 0.75 : 1,
-                },
-              ]}
-            />
-          );
-        })}
+      {/* Island Continuous Water Stream Trail (matching front page map) */}
+      <View style={[styles.progressStreamBed, isDark && styles.progressStreamBedDark]}>
+        <View style={styles.progressRow}>
+          {Array.from({ length: Math.max(totalRounds, 1) }, (_, index) => {
+            const done = index < safeRound;
+            const current = index === safeRound;
+            return (
+              <View
+                key={index}
+                style={[
+                  styles.progressSegment,
+                  {
+                    backgroundColor: done
+                      ? '#00E676'
+                      : current
+                      ? (accent || '#00E5FF')
+                      : isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.45)',
+                  },
+                ]}
+              >
+                {(done || current) && <View style={styles.progressSegmentGloss} />}
+              </View>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
@@ -332,6 +345,158 @@ function BurstParticle({ emoji, angle, distance, delay, size, spin }: Particle) 
   );
 }
 
+const CONFETTI_COLORS = [
+  '#FF1744', '#FFD600', '#00E676', '#2979FF',
+  '#FF4081', '#7C4DFF', '#FF9100', '#00E5FF',
+  '#E040FB', '#FFEA00', '#76FF03', '#F50057',
+] as const;
+
+type ConfettiPiece = {
+  color: string;
+  angle: number;
+  distance: number;
+  delay: number;
+  width: number;
+  height: number;
+  spinZ: number;
+  isCircle: boolean;
+};
+
+function makeConfettiPieces(count: number): ConfettiPiece[] {
+  return Array.from({ length: count }, (_, index) => {
+    const color = CONFETTI_COLORS[index % CONFETTI_COLORS.length];
+    const angle = (index / count) * Math.PI * 2 + ((index * 7) % 11) * 0.1;
+    const distance = 80 + (index % 6) * 35;
+    const delay = (index % 4) * 35;
+    const isCircle = index % 3 === 0;
+    const width = isCircle ? 12 : 8 + (index % 3) * 3;
+    const height = isCircle ? 12 : 14 + (index % 4) * 4;
+    return {
+      color,
+      angle,
+      distance,
+      delay,
+      width,
+      height,
+      spinZ: (index % 2 === 0 ? 1 : -1) * (540 + (index % 4) * 90),
+      isCircle,
+    };
+  });
+}
+
+function ConfettiRibbon({
+  color,
+  angle,
+  distance,
+  delay,
+  width,
+  height,
+  spinZ,
+  isCircle,
+}: ConfettiPiece) {
+  const progress = useSharedValue(0);
+
+  useEffect(() => {
+    progress.value = withDelay(
+      delay,
+      withTiming(1, { duration: 950, easing: Easing.out(Easing.quad) }),
+    );
+    return () => {
+      cancelAnimation(progress);
+      progress.value = 0;
+    };
+  }, [delay, progress]);
+
+  const style = useAnimatedStyle(() => {
+    const p = progress.value;
+    const travelX = Math.cos(angle) * distance * p;
+    // Shoot upward first, then drift downward with gravity
+    const travelY = Math.sin(angle) * (distance * 0.8) * p + 90 * p * p - 60 * p;
+    return {
+      opacity: p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25,
+      transform: [
+        { translateX: travelX },
+        { translateY: travelY },
+        { scale: 0.5 + p * 0.7 },
+        { rotateZ: `${spinZ * p}deg` },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View
+      style={[
+        styles.confettiRibbon,
+        {
+          width,
+          height,
+          backgroundColor: color,
+          borderRadius: isCircle ? width / 2 : 2.5,
+          marginLeft: -width / 2,
+          marginTop: -height / 2,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+function WoohooCenterBadge({ label = '🎉 WOOHOO! ⭐' }: { label?: string }) {
+  const scale = useSharedValue(0);
+
+  useEffect(() => {
+    scale.value = withTiming(1, {
+      duration: 450,
+      easing: Easing.out(Easing.back(2.2)),
+    });
+    return () => {
+      cancelAnimation(scale);
+      scale.value = 0;
+    };
+  }, [scale]);
+
+  const badgeStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={[styles.woohooBadge, badgeStyle]}>
+      <Text style={styles.woohooBadgeText}>{label}</Text>
+    </Animated.View>
+  );
+}
+
+/**
+ * GrandCelebrationConfetti — Huge, festive confetti explosion with flying paper ribbons,
+ * glowing stars, and a bouncing "WOOHOO!" celebration badge.
+ */
+export function GrandCelebrationConfetti({
+  burstKey = 0,
+  count = 32,
+  badgeText = '🎉 WOOHOO! CORRECT! ⭐',
+  style,
+}: {
+  burstKey?: number | string;
+  count?: number;
+  badgeText?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const pieces = useMemo(() => makeConfettiPieces(count), [count]);
+  const emojiParticles = useMemo(() => makeParticles(16), []);
+
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.burstFill, style]} pointerEvents="none">
+      {pieces.map((piece, index) => (
+        <ConfettiRibbon key={`ribbon-${burstKey}-${index}`} {...piece} />
+      ))}
+      {emojiParticles.map((particle, index) => (
+        <BurstParticle key={`emoji-${burstKey}-${index}`} {...particle} />
+      ))}
+      <WoohooCenterBadge key={`badge-${burstKey}`} label={badgeText} />
+    </View>
+  );
+}
+
 /**
  * A short star/confetti burst centred on its parent. Bump `burstKey` to replay
  * the animation (each particle is remounted, restarting its driver).
@@ -373,134 +538,276 @@ const styles = StyleSheet.create({
   hudTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
-  hudTitleWrap: {
+  hudTitlePill: {
     flex: 1,
     minWidth: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderBottomWidth: 4.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#F59E0B',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 5,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  hudTitlePillDark: {
+    backgroundColor: 'rgba(22, 28, 52, 0.96)',
+    borderColor: '#F59E0B',
+    borderBottomColor: '#B45309',
+    shadowColor: '#000',
+  },
+  hudTitleGloss: {
+    position: 'absolute',
+    top: 0,
+    left: 8,
+    right: 8,
+    height: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
   },
   hudTitle: {
-    fontSize: 20,
+    fontSize: 15.5,
     fontWeight: '900',
-    color: '#2D124D',
+    color: '#78350F',
     letterSpacing: 0.2,
+    textShadowColor: 'rgba(255, 255, 255, 0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1,
+  },
+  hudTitleDark: {
+    color: '#FDE68A',
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
   },
   hudRoundWrap: {
     alignSelf: 'flex-start',
-    backgroundColor: '#F3E8FF',
+    backgroundColor: '#FFD54F',
     paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    paddingVertical: 1.5,
     borderRadius: 10,
-    marginTop: 3,
-    borderWidth: 1.5,
-    borderColor: '#D8B4FE',
+    marginTop: 2,
+    borderWidth: 1,
+    borderColor: '#FFF9C4',
+    borderBottomWidth: 2,
+    borderBottomColor: '#F59E0B',
+  },
+  hudRoundWrapDark: {
+    backgroundColor: '#7C4DFF',
+    borderColor: '#B388FF',
+    borderBottomColor: '#512DA8',
   },
   hudRound: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#7C3AED',
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#78350F',
+  },
+  hudRoundDark: {
+    color: '#FFFFFF',
   },
   exitButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#FFF0F5',
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#FF3D00',
     borderWidth: 2.5,
-    borderColor: '#FF4081',
+    borderBottomWidth: 4.5,
+    borderColor: '#FFE082',
+    borderBottomColor: '#C62828',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#FF4081',
-    shadowOpacity: 0.18,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    shadowColor: '#C62828',
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  exitButtonDark: {
+    backgroundColor: '#D81B60',
+    borderColor: '#FFE082',
+    borderBottomColor: '#880E4F',
+  },
+  exitButtonPressed: {
+    transform: [{ translateY: 3 }],
+    borderBottomWidth: 2,
+    opacity: 0.92,
+  },
+  exitGlossBevel: {
+    position: 'absolute',
+    top: 3,
+    left: 8,
+    right: 8,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
   },
   exitText: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '900',
-    color: '#E91E63',
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0, 0, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1.5 },
+    textShadowRadius: 2,
+  },
+  exitTextDark: {
+    color: '#FFFFFF',
   },
   scorePill: {
-    minWidth: 72,
-    minHeight: 52,
-    paddingHorizontal: 10,
-    borderRadius: 26,
+    minWidth: 74,
+    minHeight: 50,
+    paddingHorizontal: 11,
+    borderRadius: 22,
     borderWidth: 2.5,
-    borderColor: '#FFB300',
-    backgroundColor: '#FFFDE7',
+    borderBottomWidth: 4.5,
+    borderColor: '#FFD700',
+    borderBottomColor: '#FF9100',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    shadowColor: '#FF8F00',
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    gap: 5,
+    shadowColor: '#FF9100',
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  scorePillDark: {
+    backgroundColor: 'rgba(22, 28, 52, 0.96)',
+    borderColor: '#FFD700',
+    borderBottomColor: '#FF9100',
+  },
+  scorePillGloss: {
+    position: 'absolute',
+    top: 0,
+    left: 6,
+    right: 6,
+    height: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
   },
   scoreStar: {
     fontSize: 18,
     lineHeight: 22,
   },
   scoreText: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '900',
-    color: '#E65100',
+    color: '#B45309',
+  },
+  scoreTextDark: {
+    color: '#FDE68A',
+  },
+  progressStreamBed: {
+    marginTop: 8,
+    backgroundColor: 'rgba(0, 180, 216, 0.22)',
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+    borderBottomColor: 'rgba(0, 140, 180, 0.45)',
+    borderRadius: 14,
+    padding: 3,
+    shadowColor: '#00E5FF',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  progressStreamBedDark: {
+    backgroundColor: 'rgba(10, 30, 60, 0.45)',
+    borderColor: 'rgba(0, 229, 255, 0.35)',
+    borderBottomColor: 'rgba(0, 140, 180, 0.6)',
   },
   progressRow: {
-    marginTop: 10,
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
   },
   progressSegment: {
     flex: 1,
-    height: 10,
-    borderRadius: 6,
+    height: 9,
+    borderRadius: 5,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  progressSegmentGloss: {
+    position: 'absolute',
+    top: 0,
+    left: 2,
+    right: 2,
+    height: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    borderRadius: 2,
   },
 
   bigButton: {
     minHeight: 64,
-    borderRadius: 22,
-    borderBottomWidth: 6,
-    borderBottomColor: 'rgba(0, 0, 0, 0.16)',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    borderRadius: 24,
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    borderBottomWidth: 7,
+    borderBottomColor: 'rgba(0, 0, 0, 0.24)',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   bigButtonPressed: {
     transform: [{ translateY: 3 }],
-    borderBottomWidth: 3,
+    borderBottomWidth: 4,
     opacity: 0.94,
   },
   bigButtonTitle: {
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: '900',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
   },
   bigButtonSubtitle: {
     marginTop: 2,
     fontSize: 13,
     fontWeight: '800',
-    opacity: 0.9,
+    opacity: 0.95,
   },
 
   hintBanner: {
     alignSelf: 'center',
     marginTop: 6,
     maxWidth: '94%',
-    backgroundColor: '#FFF3C4',
-    borderWidth: 2,
-    borderColor: KID.gold,
-    borderRadius: 18,
-    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderWidth: 2.5,
+    borderBottomWidth: 4,
+    borderColor: '#FFE082',
+    borderBottomColor: '#FFB300',
+    borderRadius: 20,
+    paddingHorizontal: 16,
     paddingVertical: 8,
+    shadowColor: '#FFB300',
+    shadowOpacity: 0.22,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   hintText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#7A5200',
+    color: '#4E342E',
     textAlign: 'center',
   },
 
@@ -514,36 +821,45 @@ const styles = StyleSheet.create({
     top: '50%',
     textAlign: 'center',
   },
-  hudTitleDark: {
-    color: '#FFFFFF',
-  },
-  hudRoundWrapDark: {
-    backgroundColor: '#261B46',
-    borderColor: '#4E367C',
-  },
-  hudRoundDark: {
-    color: '#C4B5FD',
-  },
-  exitButtonDark: {
-    backgroundColor: '#2B1626',
-    borderColor: '#FF4081',
-    shadowColor: '#000000',
-  },
-  exitTextDark: {
-    color: '#FF6B9D',
-  },
-  scorePillDark: {
-    backgroundColor: '#2A1F0E',
-    shadowColor: '#000000',
-  },
-  scoreTextDark: {
-    color: '#FFD54F',
-  },
   hintBannerDark: {
-    backgroundColor: 'rgba(26, 20, 52, 0.95)',
-    borderColor: '#FFD700',
+    backgroundColor: 'rgba(15, 23, 42, 0.94)',
+    borderColor: '#FFD54F',
+    borderBottomColor: '#FF8F00',
   },
   hintTextDark: {
     color: '#FFE082',
+  },
+  confettiRibbon: {
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  woohooBadge: {
+    position: 'absolute',
+    top: '40%',
+    alignSelf: 'center',
+    backgroundColor: '#FFD600',
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 24,
+    borderWidth: 3.5,
+    borderColor: '#FFFFFF',
+    shadowColor: '#FF6F00',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  woohooBadgeText: {
+    color: '#3E2723',
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    textAlign: 'center',
   },
 });

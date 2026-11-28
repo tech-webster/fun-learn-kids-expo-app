@@ -383,9 +383,9 @@ export default function Level4ColorPick({
       void speak('Level 4! Let us learn colors! Tap the right bucket!', {
         interrupt: true,
       });
-      schedule(() => void speak(current.prompt, { interrupt: true }), 3200);
+      schedule(() => void speak(current.prompt, { interrupt: true }), 1400);
     } else {
-      schedule(() => void speak(current.prompt, { interrupt: true }), 500);
+      schedule(() => void speak(current.prompt, { interrupt: true }), 150);
     }
   }, [roundIndex, rounds, schedule]);
 
@@ -566,7 +566,7 @@ export default function Level4ColorPick({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#FFF6E5',
+    backgroundColor: 'transparent',
   },
   scrollContent: {
     alignItems: 'center',

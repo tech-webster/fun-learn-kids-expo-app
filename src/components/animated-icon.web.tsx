@@ -1,73 +1,124 @@
+import React, { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
-import { StyleSheet, View } from 'react-native';
-import Animated, { Keyframe, Easing } from 'react-native-reanimated';
+import {
+  Animated,
+  Easing,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
+import { markSplashComplete } from '@/utils/splashState';
 import classes from './animated-icon.module.css';
+
+export const SPLASH_DISPLAY_DURATION_MS = 2000;
+export const SPLASH_EXIT_DURATION_MS = 550;
 const DURATION = 300;
 
 export function AnimatedSplashOverlay() {
-  return null;
+  const [visible, setVisible] = useState(true);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const scaleAnim = useRef(new Animated.Value(0.95)).current;
+  const hasFinishedRef = useRef(false);
+
+  const finishSplash = () => {
+    if (hasFinishedRef.current) return;
+    hasFinishedRef.current = true;
+    markSplashComplete();
+    setVisible(false);
+  };
+
+  useEffect(() => {
+    // 1. Initial gentle scale entrance
+    Animated.spring(scaleAnim, {
+      toValue: 1.0,
+      friction: 7,
+      tension: 40,
+      useNativeDriver: false,
+    }).start();
+
+    // 2. Hold on screen for 2.0s, then perform smooth exit fade-out
+    const exitTimer = setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 0,
+          duration: SPLASH_EXIT_DURATION_MS,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: false,
+        }),
+        Animated.timing(scaleAnim, {
+          toValue: 1.08,
+          duration: SPLASH_EXIT_DURATION_MS,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: false,
+        }),
+      ]).start(() => {
+        finishSplash();
+      });
+    }, SPLASH_DISPLAY_DURATION_MS);
+
+    // 3. Guaranteed safety fallback: Never get stuck on screen
+    const safetyTimer = setTimeout(() => {
+      finishSplash();
+    }, SPLASH_DISPLAY_DURATION_MS + SPLASH_EXIT_DURATION_MS + 250);
+
+    return () => {
+      clearTimeout(exitTimer);
+      clearTimeout(safetyTimer);
+    };
+  }, [fadeAnim, scaleAnim]);
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View
+      pointerEvents={hasFinishedRef.current ? 'none' : 'box-none'}
+      style={[
+        styles.splashOverlay,
+        {
+          opacity: fadeAnim,
+        },
+      ]}
+    >
+      <Animated.View
+        style={[
+          styles.splashContent,
+          {
+            transform: [{ scale: scaleAnim }],
+          },
+        ]}
+      >
+        <View style={styles.ambientGlow} />
+        <View style={[styles.sparkleDecoration, styles.sparkleTopLeft]}>
+          <Text style={styles.sparkleEmoji}>✨</Text>
+        </View>
+        <View style={[styles.sparkleDecoration, styles.sparkleTopRight]}>
+          <Text style={styles.sparkleEmoji}>⭐</Text>
+        </View>
+        <View style={[styles.sparkleDecoration, styles.sparkleBottomLeft]}>
+          <Text style={styles.sparkleEmoji}>🌟</Text>
+        </View>
+        <View style={[styles.sparkleDecoration, styles.sparkleBottomRight]}>
+          <Text style={styles.sparkleEmoji}>✨</Text>
+        </View>
+        <Image
+          style={styles.splashImage}
+          source={require('@/assets/images/splash-icon.png')}
+          contentFit="contain"
+        />
+      </Animated.View>
+    </Animated.View>
+  );
 }
-
-const keyframe = new Keyframe({
-  0: {
-    transform: [{ scale: 0 }],
-  },
-  60: {
-    transform: [{ scale: 1.2 }],
-    easing: Easing.elastic(1.2),
-  },
-  100: {
-    transform: [{ scale: 1 }],
-    easing: Easing.elastic(1.2),
-  },
-});
-
-const logoKeyframe = new Keyframe({
-  0: {
-    opacity: 0,
-  },
-  60: {
-    transform: [{ scale: 1.2 }],
-    opacity: 0,
-    easing: Easing.elastic(1.2),
-  },
-  100: {
-    transform: [{ scale: 1 }],
-    opacity: 1,
-    easing: Easing.elastic(1.2),
-  },
-});
-
-const glowKeyframe = new Keyframe({
-  0: {
-    transform: [{ rotateZ: '-180deg' }, { scale: 0.8 }],
-    opacity: 0,
-  },
-  [DURATION / 1000]: {
-    transform: [{ rotateZ: '0deg' }, { scale: 1 }],
-    opacity: 1,
-    easing: Easing.elastic(0.7),
-  },
-  100: {
-    transform: [{ rotateZ: '7200deg' }],
-  },
-});
 
 export function AnimatedIcon() {
   return (
     <View style={styles.iconContainer}>
-      <Animated.View entering={glowKeyframe.duration(60 * 1000 * 4)} style={styles.glow}>
-        <Image style={styles.glow} source={require('@/assets/images/logo-glow.png')} />
-      </Animated.View>
-
-      <Animated.View style={styles.background} entering={keyframe.duration(DURATION)}>
-        <div className={classes.expoLogoBackground} />
-      </Animated.View>
-
-      <Animated.View style={styles.imageContainer} entering={logoKeyframe.duration(DURATION)}>
-        <Image style={styles.image} source={require('@/assets/images/expo-logo.png')} />
-      </Animated.View>
+      <View style={styles.background} />
+      <View style={styles.imageContainer}>
+        <Image style={styles.image} source={require('@/assets/images/splash-icon.png')} contentFit="contain" />
+      </View>
     </View>
   );
 }
@@ -97,12 +148,61 @@ const styles = StyleSheet.create({
   },
   image: {
     position: 'absolute',
-    width: 76,
-    height: 71,
+    width: 90,
+    height: 90,
   },
   background: {
     width: 128,
     height: 128,
     position: 'absolute',
+  },
+  splashOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#E6F4FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 9999999,
+  },
+  splashContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    width: '100%',
+    height: '100%',
+  },
+  ambientGlow: {
+    position: 'absolute',
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: '#FFFFFF',
+    opacity: 0.8,
+  },
+  sparkleDecoration: {
+    position: 'absolute',
+    zIndex: 2,
+  },
+  sparkleTopLeft: {
+    top: '32%',
+    left: '18%',
+  },
+  sparkleTopRight: {
+    top: '28%',
+    right: '18%',
+  },
+  sparkleBottomLeft: {
+    bottom: '30%',
+    left: '20%',
+  },
+  sparkleBottomRight: {
+    bottom: '32%',
+    right: '20%',
+  },
+  sparkleEmoji: {
+    fontSize: 26,
+  },
+  splashImage: {
+    width: 240,
+    height: 240,
   },
 });

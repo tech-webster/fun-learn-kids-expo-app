@@ -41,6 +41,7 @@ import {
   unlockAudioContext,
 } from '@/utils/audio';
 import { hideIntroScreen } from '@/utils/introState';
+import { isSplashActive, subscribeSplashState } from '@/utils/splashState';
 
 export type WelcomeIntroScreenProps = {
   /** Called when user taps the Play button to enter the main game */
@@ -131,25 +132,34 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
     );
   }, [balloonFloat, cloud1X, cloud2X, glowOpacity, mascotBob, pulseScale, sparkleRotate]);
 
-  // When the intro screen opens, play the full welcome sound sequence:
-  // sparkling fanfare → pop/chime accents → spoken greeting
+  // When the intro screen opens (and splash finishes), play the full welcome sound sequence:
+  // background music → sparkling fanfare → pop/chime accents → spoken greeting
   useEffect(() => {
-    unlockAudioContext();
-    startBackgroundMusic();
+    let played = false;
+    const startAudio = () => {
+      if (played) return;
+      played = true;
+      unlockAudioContext();
+      startBackgroundMusic();
+      void playIntroPageWelcome();
+    };
 
-    // Attempt to play immediately (works on native + web after any prior gesture)
-    void playIntroPageWelcome();
+    let unsubSplash: (() => void) | null = null;
+    if (isSplashActive()) {
+      unsubSplash = subscribeSplashState((active) => {
+        if (!active) {
+          startAudio();
+        }
+      });
+    } else {
+      startAudio();
+    }
 
     // On Web, browsers block audio until the user interacts.
     // Attach one-shot gesture listeners so the welcome plays on the very first tap/click.
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      let played = false;
       const onFirstGesture = () => {
-        if (played) return;
-        played = true;
-        unlockAudioContext();
-        startBackgroundMusic();
-        void playIntroPageWelcome();
+        startAudio();
         cleanupListeners();
       };
       const cleanupListeners = () => {
@@ -166,20 +176,43 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
       window.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
 
       return () => {
+        if (unsubSplash) unsubSplash();
         cleanupListeners();
       };
     }
+
+    return () => {
+      if (unsubSplash) unsubSplash();
+    };
   }, []);
 
-  // Staggered sparkle pops as the 4 feature cards animate into view (~2.4s after mount)
+  // Staggered sparkle pops as the 4 feature cards settle into view
   useEffect(() => {
-    const timers = [
-      setTimeout(() => { void playSound('pop'); }, 2400),
-      setTimeout(() => { void playSound('chime'); }, 2800),
-      setTimeout(() => { void playSound('pop'); }, 3200),
-      setTimeout(() => { void playSound('chime'); }, 3600),
-    ];
-    return () => { timers.forEach(clearTimeout); };
+    let timers: any[] = [];
+    const triggerCardPops = () => {
+      timers = [
+        setTimeout(() => { void playSound('pop'); }, 400),
+        setTimeout(() => { void playSound('chime'); }, 800),
+        setTimeout(() => { void playSound('pop'); }, 1200),
+        setTimeout(() => { void playSound('chime'); }, 1600),
+      ];
+    };
+
+    let unsubSplash: (() => void) | null = null;
+    if (isSplashActive()) {
+      unsubSplash = subscribeSplashState((active) => {
+        if (!active) {
+          triggerCardPops();
+        }
+      });
+    } else {
+      triggerCardPops();
+    }
+
+    return () => {
+      if (unsubSplash) unsubSplash();
+      timers.forEach(clearTimeout);
+    };
   }, []);
 
   const animatedButtonStyle = useAnimatedStyle(() => ({
@@ -544,7 +577,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: '100%',
     height: '100%',
-    backgroundColor: '#7B2FFF', // Ultra-vibrant electric purple — matches home screen
+    backgroundColor: '#E6F4FE',
     zIndex: 999999,
     overflow: 'hidden',
   },

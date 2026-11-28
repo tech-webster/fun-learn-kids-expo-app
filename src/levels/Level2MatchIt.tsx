@@ -787,14 +787,14 @@ function LeftFace({ pair }: { pair: MatchPair }) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: KID.cream,
+    backgroundColor: 'transparent',
   },
 
   // Category picker
   modeRoot: {
     alignItems: 'center',
     paddingHorizontal: 18,
-    backgroundColor: '#F2FAFF',
+    backgroundColor: 'transparent',
   },
   modeHeader: {
     alignItems: 'center',
