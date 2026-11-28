@@ -866,6 +866,7 @@ const styles = StyleSheet.create({
   // Welcome Island Banner - Balanced 92% width
   welcomeBanner: {
     width: "92%",
+    maxWidth: 680,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FF2A85",
@@ -951,6 +952,7 @@ const styles = StyleSheet.create({
   // Mascot Explorer Card - Balanced 92% width
   mascotCard: {
     width: "92%",
+    maxWidth: 680,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "rgba(255, 255, 255, 0.95)",

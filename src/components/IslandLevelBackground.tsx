@@ -155,7 +155,7 @@ export default function IslandLevelBackground({
   const { isDark: themeIsDark } = useAppTheme();
   const isDark = propIsDark ?? themeIsDark;
   const { width } = useWindowDimensions();
-  const effectiveWidth = Platform.OS === 'web' ? Math.min(width, 480) : width;
+  const effectiveWidth = width;
 
   return (
     <View style={styles.container} pointerEvents="box-none">

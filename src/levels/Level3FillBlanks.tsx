@@ -262,7 +262,7 @@ export default function Level3FillBlanks({
 }: Level3FillBlanksProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const gameWidth = Platform.OS === 'web' ? Math.min(width, 480) : width;
+  const gameWidth = width;
   const schedule = useGameTimers();
 
   const [roundIndex, setRoundIndex] = useState(0);

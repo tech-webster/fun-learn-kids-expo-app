@@ -57,7 +57,7 @@ export default function RoundWelcomeModal({
   accentColor = '#FF4081',
 }: RoundWelcomeModalProps) {
   const { width, height } = useWindowDimensions();
-  const effectiveWidth = Platform.OS === 'web' ? Math.min(width, 480) : width;
+  const effectiveWidth = width;
   const isWide = effectiveWidth >= 768;
   const cardMaxWidth = Math.min(effectiveWidth - 32, 440);
 

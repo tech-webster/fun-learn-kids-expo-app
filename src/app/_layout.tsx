@@ -67,9 +67,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     height: '100%',
-    backgroundColor: '#3B0764',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: '#2BA1EB',
   },
   outerContainerSplash: {
     backgroundColor: '#E6F4FE',
@@ -86,22 +84,13 @@ const styles = StyleSheet.create({
   phoneFrame: {
     flex: 1,
     width: '100%',
-    maxWidth: Platform.OS === 'web' ? 480 : undefined,
     height: '100%',
     position: 'relative',
     overflow: 'hidden',
-    ...(Platform.OS === 'web'
-      ? {
-          boxShadow: '0 0 40px rgba(0, 0, 0, 0.45)',
-        }
-      : {}),
   },
   privacyFrame: {
     maxWidth: Platform.OS === 'web' ? 880 : undefined,
-    ...(Platform.OS === 'web'
-      ? {
-          boxShadow: 'none',
-        }
-      : {}),
+    alignSelf: 'center',
+    width: '100%',
   },
 });

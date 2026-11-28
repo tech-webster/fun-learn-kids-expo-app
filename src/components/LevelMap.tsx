@@ -192,8 +192,8 @@ export default function LevelMap({
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const { width: windowWidth } = useWindowDimensions();
 
-  // Responsive frame: constrain width to 480px on web browsers to fit phoneFrame layout
-  const mapWidth = Platform.OS === 'web' ? Math.min(windowWidth, 480) : windowWidth;
+  // Responsive frame: adapts smoothly across phone, tablet, and laptop screens
+  const mapWidth = Math.min(windowWidth, 680);
   // Artwork aspect ratio is 1376 / 768 (~1.7917)
   const mapHeight = Math.round(mapWidth * (1376 / 768));
   const nodeSize = Math.min(68, Math.max(52, Math.round(mapWidth * 0.15)));
@@ -312,7 +312,13 @@ export default function LevelMap({
       {/* FLOATING SIDE ACTION BUTTONS                                 */}
       {/* ============================================================ */}
       {/* Top-Left Mail Envelope */}
-      <View style={styles.floatingTopLeftDock} pointerEvents="box-none">
+      <View
+        style={[
+          styles.floatingTopLeftDock,
+          { left: Math.max(12, (windowWidth - mapWidth) / 2 + 12) },
+        ]}
+        pointerEvents="box-none"
+      >
         <Pressable
           onPress={handleOpenMail}
           style={({ pressed }) => [styles.roundSideBtn, styles.mailBtn, pressed && styles.btnPressed]}
@@ -325,7 +331,13 @@ export default function LevelMap({
       </View>
 
       {/* Top-Right Gift & Lucky Spin Wheel */}
-      <View style={styles.floatingTopRightDock} pointerEvents="box-none">
+      <View
+        style={[
+          styles.floatingTopRightDock,
+          { right: Math.max(12, (windowWidth - mapWidth) / 2 + 12) },
+        ]}
+        pointerEvents="box-none"
+      >
         {/* Golden Gift Box */}
         <Pressable
           onPress={handleOpenGift}

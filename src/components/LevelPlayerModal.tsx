@@ -293,25 +293,17 @@ export default function LevelPlayerModal({
 const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
-    backgroundColor: Platform.OS === 'web' ? '#07050F' : 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: 'transparent',
     width: '100%',
     height: '100%',
   },
   container: {
     flex: 1,
     width: '100%',
-    maxWidth: Platform.OS === 'web' ? 480 : undefined,
     height: '100%',
     position: 'relative',
     overflow: 'hidden',
     backgroundColor: '#FFF2F6',
-    ...(Platform.OS === 'web'
-      ? {
-          boxShadow: '0 0 40px rgba(0, 0, 0, 0.45)',
-        }
-      : {}),
   },
   welcomeBannerContainer: {
     position: 'absolute',

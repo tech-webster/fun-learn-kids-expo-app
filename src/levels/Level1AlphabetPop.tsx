@@ -302,10 +302,10 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
   const insets = useSafeAreaInsets();
   const { isDark } = useAppTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  // Constrain width on web so it matches the centered phone frame (480px max) on laptop / desktop
-  const gameWidth = Platform.OS === 'web' ? Math.min(windowWidth, 480) : windowWidth;
+  // Responsive game width: adapts smoothly across phone, tablet, and laptop
+  const gameWidth = windowWidth;
   const isWide = gameWidth >= 768;
-  const isLandscape = !isWide && windowWidth > windowHeight && windowWidth > 600 && Platform.OS !== 'web';
+  const isLandscape = !isWide && windowWidth > windowHeight && windowWidth > 600;
   const contentMaxWidth = isWide ? Math.min(840, gameWidth - 48) : Math.min(460, gameWidth);
   const schedule = useGameTimers();
 
