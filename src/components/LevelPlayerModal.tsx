@@ -34,6 +34,7 @@ import Level7SafariSounds from '@/levels/Level7SafariSounds';
 import Level8PictureDictionary from '@/levels/Level8PictureDictionary';
 import Level9CountWriteSing from '@/levels/Level9CountWriteSing';
 import Level10BodyParts from '@/levels/Level10BodyParts';
+import { BrightnessOverlay } from '@/components/BrightnessOverlay';
 import IslandLevelBackground from '@/components/IslandLevelBackground';
 
 export type LevelVoiceInstruction = {
@@ -46,8 +47,8 @@ export type LevelVoiceInstruction = {
 export const LEVEL_VOICE_INSTRUCTIONS: Record<number, LevelVoiceInstruction> = {
   1: {
     title: 'Alphabet Learning (A to Z)',
-    spoken: "Welcome to Level 1! Let's get started. Tap to start!",
-    banner: "👋 Welcome to Level 1! Tap to start! 👆",
+    spoken: "You are now in Round 1 of Level 1! Let's get started. Tap to start!",
+    banner: "👋 Round 1 of Level 1! Tap to start! 👆",
   },
   2: {
     title: 'Alphabet Practice',
@@ -284,6 +285,7 @@ export default function LevelPlayerModal({
             </View>
           </Animated.View>
         )}
+          <BrightnessOverlay />
         </View>
       </View>
     </Modal>

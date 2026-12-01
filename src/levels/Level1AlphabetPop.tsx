@@ -1501,6 +1501,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
         roundNumber={1}
         totalRounds={2}
         levelTitle="Level 1: Alphabet Learn & Pop"
+        welcomeHeading="Round 1 of Level 1"
         roundTitle="Learn Letters A to Z!"
         roundSubtitle="Listen carefully to each letter and learn A is for Apple!"
         instructions={[
@@ -1520,7 +1521,7 @@ export default function Level1AlphabetPop({ onComplete, onExit }: Level1Alphabet
             desc: 'Tap any letter or audio button to hear phonics sounds!',
           },
         ]}
-        spokenPrompt="Welcome to Level 1! Welcome to Round 1! Learn the alphabet from A to Z! A is for Apple! Tap the button to start!"
+        spokenPrompt="You are now in Round 1 of Level 1! Learn the alphabet from A to Z! A is for Apple! Tap the button to start!"
         onStart={handleStartRound1FromModal}
         accentColor="#00C853"
       />

@@ -5,6 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
+import { BrightnessOverlay } from '@/components/BrightnessOverlay';
 import WelcomeIntroScreen from '@/components/WelcomeIntroScreen';
 import { isIntroActive, subscribeIntroState } from '@/utils/introState';
 import { isSplashActive, subscribeSplashState } from '@/utils/splashState';
@@ -56,6 +57,7 @@ export default function TabLayout() {
           <AppTabs hideTabs={hideTabs} />
           {showIntro && <WelcomeIntroScreen onPlay={() => setIntroVisible(false)} />}
           {!isPrivacyPage && <AnimatedSplashOverlay />}
+          <BrightnessOverlay />
         </View>
       </View>
     </ThemeProvider>

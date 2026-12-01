@@ -2103,7 +2103,11 @@ export function playWelcomeAdventureAudio(): void {
  * Plays the happy adventure fanfare and speaks:
  * "Welcome to Kids Learning Adventure! Choose a level to start playing and learning!"
  */
-export async function playWelcomeAdventureGreeting(): Promise<boolean> {
+export async function playWelcomeAdventureGreeting(options?: {
+  onStart?: () => void;
+  onDone?: () => void;
+  onError?: (error: Error) => void;
+}): Promise<boolean> {
   unlockAudioContext();
   playWelcomeAdventureAudio();
   const welcomeText = "Welcome to Kids Learning Adventure! Choose a level to start playing and learning!";
@@ -2112,6 +2116,9 @@ export async function playWelcomeAdventureGreeting(): Promise<boolean> {
     rate: 0.96,
     pitch: 1.08,
     language: 'en-IN',
+    onStart: options?.onStart,
+    onDone: options?.onDone,
+    onError: options?.onError,
   });
 }
 
@@ -2160,21 +2167,28 @@ export async function playTapToPlayVoice(onDone?: () => void): Promise<boolean> 
 export const playHomePageWelcomeGreeting = playWelcomeAdventureGreeting;
 
 /**
- * Plays a rich, engaging opening sound sequence when WelcomeIntroScreen appears.
+ * Plays a cheerful, immediate opening welcome right after the splash screen ends.
  *
- * Sequence (all timed to feel natural for preschool children):
- *   0.0s  — Sparkling opening fanfare (rising arpeggios + shimmering chords)
- *   0.5s  — Pop sparkle accent
- *   0.9s  — Chime accent
- *   1.2s  — Spoken greeting: "Hello! Welcome to Fun Learn Kids! Tap to Play!"
- *
- * Safe to call from useEffect: sounds are only produced after a user gesture
- * on web (browser autoplay policy), or immediately on native.
+ * Speaks immediately (0ms delay) with the standard voice so there is no wait
+ * before the voice starts, and plays a light background sparkle chime alongside.
  */
-export async function playIntroPageWelcome(): Promise<void> {
+export async function playIntroPageWelcome(options?: {
+  onStart?: () => void;
+  onDone?: () => void;
+}): Promise<boolean> {
   unlockAudioContext();
 
-  // --- Opening fanfare via Web Audio API ---
+  // --- Speak immediately using the standard voice with zero artificial delay ---
+  const speechPromise = speak('Hello! Welcome to Fun Learn Kids! Tap to Play!', {
+    interrupt: true,
+    rate: 1.0,
+    pitch: 1.1,
+    language: 'en-IN',
+    onStart: options?.onStart,
+    onDone: options?.onDone,
+  });
+
+  // --- Soft opening sparkle chime via Web Audio API (does not block speech) ---
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     try {
       const ctx = getOrCreateWebAudioCtx();
@@ -2183,20 +2197,14 @@ export async function playIntroPageWelcome(): Promise<void> {
           void ctx.resume();
         }
         const now = ctx.currentTime;
-
-        // Sparkling rising arpeggio: C4 → E4 → G4 → C5 → E5 → G5 → C6
         const arpNotes = [
-          { freq: 261.63, t: 0.00, dur: 0.30, vol: 0.20 }, // C4
-          { freq: 329.63, t: 0.08, dur: 0.28, vol: 0.22 }, // E4
-          { freq: 392.00, t: 0.16, dur: 0.28, vol: 0.22 }, // G4
-          { freq: 523.25, t: 0.24, dur: 0.30, vol: 0.24 }, // C5
-          { freq: 659.25, t: 0.34, dur: 0.30, vol: 0.26 }, // E5
-          { freq: 783.99, t: 0.44, dur: 0.30, vol: 0.26 }, // G5
-          { freq: 1046.5, t: 0.56, dur: 0.45, vol: 0.28 }, // C6
+          { freq: 523.25, t: 0.0, dur: 0.22, vol: 0.14 }, // C5
+          { freq: 659.25, t: 0.07, dur: 0.22, vol: 0.15 }, // E5
+          { freq: 783.99, t: 0.14, dur: 0.25, vol: 0.16 }, // G5
+          { freq: 1046.5, t: 0.22, dur: 0.35, vol: 0.18 }, // C6
         ];
 
         arpNotes.forEach((note) => {
-          // Triangle wave for warm marimba-like tone
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'triangle';
@@ -2207,57 +2215,14 @@ export async function playIntroPageWelcome(): Promise<void> {
           gain.connect(ctx.destination);
           osc.start(now + note.t);
           osc.stop(now + note.t + note.dur);
-
-          // Shimmer overtone (sine at 2× freq) for a sparkly glimmer
-          const shimmer = ctx.createOscillator();
-          const shimmerGain = ctx.createGain();
-          shimmer.type = 'sine';
-          shimmer.frequency.setValueAtTime(note.freq * 2, now + note.t);
-          shimmerGain.gain.setValueAtTime(note.vol * 0.35, now + note.t);
-          shimmerGain.gain.exponentialRampToValueAtTime(0.001, now + note.t + note.dur * 0.6);
-          shimmer.connect(shimmerGain);
-          shimmerGain.connect(ctx.destination);
-          shimmer.start(now + note.t);
-          shimmer.stop(now + note.t + note.dur * 0.6);
-        });
-
-        // Warm bass anchor chord underneath
-        const bassNotes = [261.63, 329.63, 392.00];
-        bassNotes.forEach((freq) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq * 0.5, now + 0.0);
-          gain.gain.setValueAtTime(0.08, now + 0.0);
-          gain.gain.linearRampToValueAtTime(0.0, now + 0.95);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + 0.0);
-          osc.stop(now + 0.95);
         });
       }
     } catch {
-      // Web Audio not available, fall through to speech
+      // Web Audio not available, speech still plays
     }
   }
 
-  // --- Staggered sparkle sound effects ---
-  setTimeout(() => { void playSound('pop'); }, 150);
-  setTimeout(() => { void playSound('chime'); }, 300);
-  setTimeout(() => { void playSound('star'); }, 450);
-
-  // --- Spoken welcome greeting starting promptly without delay ---
-  setTimeout(() => {
-    void speak(
-      'Hello! Welcome to Fun Learn Kids! Tap to Play and start your adventure!',
-      {
-        interrupt: false,
-        rate: 0.96,
-        pitch: 1.12,
-        language: 'en-IN',
-      },
-    );
-  }, 480);
+  return speechPromise;
 }
 
 /**
@@ -2284,6 +2249,7 @@ export async function disposeAudio(): Promise<void> {
   stopAllAudio();
   await unregisterSoundPlayer();
   preferredVoice = null;
+  cachedWebVoice = null;
   voicesResolved = false;
   voicePromise = null;
 }

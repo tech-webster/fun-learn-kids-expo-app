@@ -11,15 +11,16 @@ import {
   View,
 } from 'react-native';
 
+import { prepareAudio } from '@/utils/audio';
 import { markSplashComplete } from '@/utils/splashState';
 
 /**
  * Splash screen duration settings:
- * - SPLASH_DISPLAY_DURATION_MS: Duration (in ms) the logo is held on screen (2000ms = 2 seconds).
+ * - SPLASH_DISPLAY_DURATION_MS: Duration (in ms) the logo is held on screen (900ms = 0.9s).
  * - SPLASH_EXIT_DURATION_MS: Duration (in ms) of the smooth zoom & fade transition.
  */
-export const SPLASH_DISPLAY_DURATION_MS = 2000;
-export const SPLASH_EXIT_DURATION_MS = 550;
+export const SPLASH_DISPLAY_DURATION_MS = 900;
+export const SPLASH_EXIT_DURATION_MS = 350;
 
 export function AnimatedSplashOverlay() {
   const [visible, setVisible] = useState(true);
@@ -35,8 +36,9 @@ export function AnimatedSplashOverlay() {
   };
 
   useEffect(() => {
-    // 1. Hide native OS boot splash screen immediately so React Native takes over seamlessly
+    // 1. Hide native OS boot splash screen immediately and pre-warm TTS voices
     void SplashScreen.hideAsync().catch(() => {});
+    void prepareAudio();
 
     // 2. Play gentle welcoming scale on initial entrance
     Animated.spring(scaleAnim, {

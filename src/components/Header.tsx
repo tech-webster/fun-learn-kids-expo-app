@@ -15,7 +15,17 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -25,9 +35,21 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BrightnessOverlay } from '@/components/BrightnessOverlay';
 import { Spacing } from '@/constants/theme';
 import { playSound, unlockAudioContext } from '@/utils/audio';
+import { BRIGHTNESS_STEPS, useAppBrightness } from '@/utils/brightnessState';
 import { useAppTheme } from '@/utils/themeState';
+
+export type CategoryTabItem = {
+  id: string;
+  label: string;
+  icon: string;
+  color: string;
+  lightBg: string;
+  borderColor: string;
+  shadowColor: string;
+};
 
 export type HeaderProps = {
   /** Screen title (optional). */
@@ -42,8 +64,12 @@ export type HeaderProps = {
   vibrationEnabled?: boolean;
   /** Current theme mode (optional). */
   theme?: 'light' | 'dark' | 'system';
+  /** Screen brightness preference from 0.25 to 1.0 (optional). */
+  brightness?: number;
   /** Called when switching theme mode (optional). */
   onToggleTheme?: (theme: 'light' | 'dark') => void;
+  /** Called when screen brightness changes (optional). */
+  onChangeBrightness?: (brightness: number) => void;
   /** Called with the next music state after the music toggle is tapped (optional). */
   onToggleMusic?: (musicEnabled: boolean) => void;
   /** Called with the next sound state after the sound toggle is tapped (optional). */
@@ -54,6 +80,10 @@ export type HeaderProps = {
   onParentGate?: () => void;
   /** Called when the game logo on the left is tapped. */
   onPressLogo?: () => void;
+  /** Category navigation tabs displayed in the header row 2 */
+  categories?: CategoryTabItem[];
+  selectedCategory?: string;
+  onSelectCategory?: (id: string) => void;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -65,20 +95,79 @@ export default function Header({
   soundEnabled = true,
   vibrationEnabled = true,
   theme = 'light',
+  brightness,
   onToggleTheme,
+  onChangeBrightness,
   onToggleMusic,
   onToggleSound,
   onToggleVibration,
   onParentGate,
   onPressLogo,
+  categories,
+  selectedCategory,
+  onSelectCategory,
 }: HeaderProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isSmallScreen = windowWidth < 360;
+  const isDesktop = windowWidth >= 768;
   const [settingsCardVisible, setSettingsCardVisible] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const isDark = theme === 'dark';
+  const { brightness: globalBrightness, setAppBrightness } = useAppBrightness();
+  const activeBrightness = brightness ?? globalBrightness;
+  const brightnessPercent = Math.round(activeBrightness * 100);
+  const brightnessLabel =
+    brightnessPercent >= 90
+      ? 'Max'
+      : brightnessPercent >= 70
+        ? 'High'
+        : brightnessPercent >= 45
+          ? 'Soft'
+          : 'Night';
+
+  const applyBrightness = (next: number) => {
+    void playSound('tap');
+    if (onChangeBrightness) {
+      onChangeBrightness(next);
+    } else {
+      void setAppBrightness(next);
+    }
+  };
+
+  const handleCycleBrightness = () => {
+    const descending = [1, 0.75, 0.5, 0.25];
+    const currentIdx = descending.findIndex((s) => Math.abs(s - activeBrightness) < 0.08);
+    const next = descending[(currentIdx + 1) % descending.length];
+    applyBrightness(next);
+  };
+
+  const handleStepBrightness = (direction: -1 | 1) => {
+    const steps: number[] = [...BRIGHTNESS_STEPS];
+    let nearestIdx = 0;
+    let minDiff = Infinity;
+    steps.forEach((step, idx) => {
+      const diff = Math.abs(step - activeBrightness);
+      if (diff < minDiff) {
+        minDiff = diff;
+        nearestIdx = idx;
+      }
+    });
+    const nextIdx = Math.min(steps.length - 1, Math.max(0, nearestIdx + direction));
+    applyBrightness(steps[nextIdx]);
+  };
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 8),
+          paddingHorizontal: isSmallScreen ? 10 : 16,
+        },
+      ]}
+    >
+      {/* Row 1: Logo (Left) and Settings (Right) */}
       <View style={styles.row}>
         {/* Left Side: Attractive, Colorful Game Logo */}
         <Pressable
@@ -89,16 +178,20 @@ export default function Header({
               void playSound('pop');
             }
           }}
-          style={({ pressed }) => [styles.logoButton, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.logoButton,
+            isSmallScreen && styles.logoButtonSmall,
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel="FunLearn Kids Game Logo"
           hitSlop={8}
         >
           {/* Cute 3D Candy Emblem with Sparkle Badge */}
-          <View style={styles.logoBadge}>
+          <View style={[styles.logoBadge, isSmallScreen && styles.logoBadgeSmall]}>
             <Image
               source={require('@/assets/images/icon.png')}
-              style={styles.logoImage}
+              style={[styles.logoImage, isSmallScreen && styles.logoImageSmall]}
               resizeMode="cover"
             />
             <View style={styles.sparkleBadge}>
@@ -109,12 +202,14 @@ export default function Header({
           {/* Cheerful Candy Branding */}
           <View style={styles.logoTextCol}>
             <View style={styles.logoTitleRow}>
-              <Text style={styles.logoFun}>Fun</Text>
-              <Text style={styles.logoLearn}>Learn</Text>
-              <Text style={styles.logoStar}>⭐</Text>
+              <Text style={[styles.logoFun, isSmallScreen && styles.logoTextSmall]}>Fun</Text>
+              <Text style={[styles.logoLearn, isSmallScreen && styles.logoTextSmall]}>Learn</Text>
+              <Text style={[styles.logoStar, isSmallScreen && { fontSize: 13 }]}>⭐</Text>
             </View>
             <View style={styles.logoSubBadge}>
-              <Text style={styles.logoSubText}>✨ KIDS ADVENTURE ✨</Text>
+              <Text style={[styles.logoSubText, isSmallScreen && { fontSize: 7.5 }]}>
+                ✨ KIDS ADVENTURE ✨
+              </Text>
             </View>
           </View>
         </Pressable>
@@ -125,17 +220,100 @@ export default function Header({
             void playSound('tap');
             setSettingsCardVisible(true);
           }}
-          style={({ pressed }) => [styles.settingsButton, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.settingsButton,
+            isSmallScreen && styles.settingsButtonSmall,
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Settings"
           hitSlop={8}
         >
-          <View style={styles.gearIconWrap}>
-            <Text style={styles.settingsIcon}>⚙️</Text>
+          <View style={[styles.gearIconWrap, isSmallScreen && styles.gearIconWrapSmall]}>
+            <Text style={[styles.settingsIcon, isSmallScreen && { fontSize: 13 }]}>⚙️</Text>
           </View>
-          <Text style={styles.settingsText}>Settings</Text>
+          <Text style={[styles.settingsText, isSmallScreen && { fontSize: 12 }]}>Settings</Text>
         </Pressable>
       </View>
+
+      {/* Row 2: Category Navigation Tabs (All 10 Levels, Alphabet A-Z, Words & Fun, etc.) */}
+      {categories && categories.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.navTabsScroll,
+            isDesktop && styles.navTabsScrollDesktop,
+          ]}
+          style={styles.navTabsContainer}
+          bounces
+        >
+          {categories.map((cat) => {
+            const isActive = selectedCategory === cat.id;
+            return (
+              <Pressable
+                key={cat.id}
+                onPress={() => {
+                  onSelectCategory?.(cat.id);
+                }}
+                style={({ pressed }) => [
+                  styles.navTabPill,
+                  {
+                    backgroundColor: isActive
+                      ? cat.color
+                      : isDark
+                        ? '#221B3E'
+                        : cat.lightBg,
+                    borderColor: isActive
+                      ? '#FFFFFF'
+                      : isDark
+                        ? '#3C3063'
+                        : cat.borderColor,
+                    borderBottomColor: isActive
+                      ? cat.shadowColor
+                      : isDark
+                        ? '#16122C'
+                        : cat.borderColor,
+                  },
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+              >
+                <View
+                  style={[
+                    styles.navTabIconWrap,
+                    {
+                      backgroundColor: isActive
+                        ? 'rgba(255,255,255,0.28)'
+                        : isDark
+                          ? '#2D2354'
+                          : '#FFFFFF',
+                    },
+                  ]}
+                >
+                  <Text style={styles.navTabIcon}>{cat.icon}</Text>
+                </View>
+                <Text
+                  style={[
+                    styles.navTabLabel,
+                    {
+                      color: isActive
+                        ? '#FFFFFF'
+                        : isDark
+                          ? '#DDD7F5'
+                          : cat.shadowColor,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {cat.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
 
       {/* Centered Card-Style Settings Popup */}
       <Modal
@@ -148,16 +326,17 @@ export default function Header({
           setSettingsCardVisible(false);
         }}
       >
-        <Pressable
-          style={styles.popupOverlay}
-          onPress={() => {
-            void playSound('tap');
-            setSettingsCardVisible(false);
-          }}
-        >
+        <View style={styles.popupOverlay}>
           <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              void playSound('tap');
+              setSettingsCardVisible(false);
+            }}
+            accessibilityRole="none"
+          />
+          <View
             style={[styles.popupCard, isDark && styles.popupCardDark]}
-            onPress={(e) => e.stopPropagation()}
             accessibilityViewIsModal
           >
             {/* Card Header with Title and Close (X) button */}
@@ -371,7 +550,78 @@ export default function Header({
                 </View>
               </View>
 
-              {/* Option 5: More Settings (Below Sound, Music, Vibration, Theme) */}
+              {/* Option 5: Screen Brightness Button */}
+              <View
+                style={[styles.optionRow, isDark && styles.optionRowDark]}
+                accessibilityLabel="Brightness"
+              >
+                <View style={styles.optionLeft}>
+                  <View
+                    style={[
+                      styles.optionIconContainer,
+                      { backgroundColor: isDark ? '#3B3014' : '#FFFDE7' },
+                    ]}
+                  >
+                    <Text style={styles.optionIconText}>🔆</Text>
+                  </View>
+                  <View style={styles.optionTextCol}>
+                    <Text style={[styles.optionLabel, isDark && styles.textDark]}>Brightness</Text>
+                    <Text style={[styles.optionSubLabel, isDark && styles.textSubDark]}>
+                      {brightnessPercent}% • {brightnessLabel}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={[styles.themePillSelector, isDark && styles.themePillSelectorDark]}>
+                  <Pressable
+                    onPress={() => handleStepBrightness(-1)}
+                    disabled={activeBrightness <= 0.26}
+                    style={({ pressed }) => [
+                      styles.brightnessStepBtn,
+                      isDark && styles.brightnessStepBtnDark,
+                      activeBrightness <= 0.26 && styles.brightnessStepBtnDisabled,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Decrease brightness"
+                    hitSlop={6}
+                  >
+                    <Text style={[styles.brightnessStepText, isDark && styles.textDark]}>−</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleCycleBrightness}
+                    style={({ pressed }) => [
+                      styles.brightnessValueBtn,
+                      isDark && styles.brightnessValueBtnDark,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Brightness ${brightnessPercent} percent, tap to cycle`}
+                  >
+                    <Text style={styles.brightnessValueIcon}>☀️</Text>
+                    <Text style={styles.brightnessValueText}>{brightnessPercent}%</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => handleStepBrightness(1)}
+                    disabled={activeBrightness >= 0.99}
+                    style={({ pressed }) => [
+                      styles.brightnessStepBtn,
+                      isDark && styles.brightnessStepBtnDark,
+                      activeBrightness >= 0.99 && styles.brightnessStepBtnDisabled,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Increase brightness"
+                    hitSlop={6}
+                  >
+                    <Text style={[styles.brightnessStepText, isDark && styles.textDark]}>+</Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Option 6: More Settings (Below Sound, Music, Vibration, Theme, Brightness) */}
               <Pressable
                 style={({ pressed }) => [
                   styles.moreSettingsRow,
@@ -398,8 +648,9 @@ export default function Header({
                 </View>
               </Pressable>
             </View>
-          </Pressable>
-        </Pressable>
+          </View>
+          <BrightnessOverlay />
+        </View>
       </Modal>
 
       {/* Parental Gate Modal for More Settings */}
@@ -672,6 +923,8 @@ function shakeEntry(shake: ReturnType<typeof useSharedValue<number>>) {
    in both light and dark mode, while surrounding texts use the theme. */
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    alignSelf: 'stretch',
     backgroundColor: 'transparent',
     paddingHorizontal: 16,
     paddingTop: 8,
@@ -688,12 +941,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 9,
     backgroundColor: '#FFFFFF',
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingVertical: 5,
     paddingHorizontal: 13,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 2.5,
     borderColor: '#FFE082',
-    borderBottomWidth: 4.5,
+    borderBottomWidth: 4,
     borderBottomColor: '#FFB300',
     shadowColor: '#FF6F00',
     shadowOpacity: 0.22,
@@ -701,22 +955,36 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
+  logoButtonSmall: {
+    paddingHorizontal: 8,
+    gap: 6,
+  },
   logoBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
     backgroundColor: '#FFF9C4',
     borderWidth: 2,
     borderColor: '#FFD54F',
-    borderBottomWidth: 3.5,
+    borderBottomWidth: 3,
     borderBottomColor: '#FFA000',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoImage: {
+  logoBadgeSmall: {
     width: 32,
     height: 32,
     borderRadius: 11,
+  },
+  logoImage: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+  },
+  logoImageSmall: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
   },
   sparkleBadge: {
     position: 'absolute',
@@ -788,25 +1056,33 @@ const styles = StyleSheet.create({
   },
 
   // Settings button on far right - vibrant candy purple gem
+  logoTextSmall: {
+    fontSize: 16,
+  },
   settingsButton: {
     minHeight: 44,
+    height: 44,
     borderRadius: 22,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    paddingHorizontal: 15,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
     backgroundColor: '#7C4DFF',
     borderWidth: 2,
     borderColor: '#B388FF',
-    borderBottomWidth: 4.5,
+    borderBottomWidth: 4,
     borderBottomColor: '#4A148C',
     shadowColor: '#4A148C',
     shadowOpacity: 0.32,
     shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3.5 },
+    shadowOffset: { width: 0, height: 3 },
     elevation: 5,
+  },
+  settingsButtonSmall: {
+    paddingHorizontal: 10,
+    gap: 5,
   },
   gearIconWrap: {
     width: 26,
@@ -818,17 +1094,71 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.5)',
   },
+  gearIconWrapSmall: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
   settingsIcon: {
     fontSize: 14,
   },
   settingsText: {
     color: '#FFFFFF',
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '900',
     letterSpacing: 0.4,
     textShadowColor: 'rgba(0, 0, 0, 0.25)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
+  },
+
+  // Row 2: Category navigation tabs
+  navTabsContainer: {
+    width: '100%',
+    height: 44,
+    flexGrow: 0,
+    flexShrink: 0,
+    marginTop: 7,
+  },
+  navTabsScroll: {
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    gap: 8,
+    alignItems: 'center',
+  },
+  navTabsScrollDesktop: {
+    minWidth: '100%',
+    justifyContent: 'center',
+  },
+  navTabPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 38,
+    borderRadius: 19,
+    paddingHorizontal: 11,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    shadowColor: '#000000',
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  navTabIconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTabIcon: {
+    fontSize: 13,
+  },
+  navTabLabel: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
 
   // Centered Card-Style Settings Popup
@@ -1068,6 +1398,55 @@ const styles = StyleSheet.create({
   themeChoiceTextActiveDark: {
     color: '#FFFFFF',
     fontWeight: '900',
+  },
+
+  // Brightness stepper + cycle pill button
+  brightnessStepBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brightnessStepBtnDark: {
+    backgroundColor: '#2B234D',
+  },
+  brightnessStepBtnDisabled: {
+    opacity: 0.38,
+  },
+  brightnessStepText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#4A2F8F',
+    lineHeight: 18,
+  },
+  brightnessValueBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+    borderRadius: 16,
+    backgroundColor: '#FFB300',
+    shadowColor: '#E65100',
+    shadowOpacity: 0.22,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+    minWidth: 62,
+  },
+  brightnessValueBtnDark: {
+    backgroundColor: '#F59E0B',
+  },
+  brightnessValueIcon: {
+    fontSize: 12,
+  },
+  brightnessValueText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
 
   // Legacy parent gate button style fallback

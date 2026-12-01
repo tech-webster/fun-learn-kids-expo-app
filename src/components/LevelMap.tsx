@@ -1,35 +1,25 @@
 /**
  * FunLearn Kids — Realistic Tropical Island Adventure Map.
  *
- * Implements a high-end mobile casual game level map:
- * - High-resolution realistic 3D island artwork:
- *     * Turquoise ocean with realistic sun caustics, wave wakes, and shoreline surf.
- *     * Lush tropical coconut palm trees 🌴, sandy islets, and vibrant island flora.
- *     * Majestic rocky mountain summit with carved cartoon animal face and crystal cascading waterfall.
- *     * Seaplane docked in the calm tropical lagoon.
- * - Continuous, smooth winding water trail connecting all 10 levels from the bottom sandy islet to the mountain peak.
- * - 10 Highly Creative & Engaging 3D Level Pedestals:
- *     1. Level 1: 🔤 Alphabet Beach (Active & Playable! Pulsing emerald beacon & bouncing Sparky mascot pin)
- *     2. Level 2: 🔢 Number Coral (Sapphire puck with topic badge & audio feedback)
- *     3. Level 3: 🎨 Color Lagoon (Amethyst puck with topic badge)
- *     4. Level 4: 🔷 Shape Shore (Aquamarine puck with topic badge)
- *     5. Level 5: 🦁 Animal Jungle (Emerald jungle puck with topic badge)
- *     6. Level 6: 👑 Treasure Milestone (Royal Crimson Red Milestone with Gold Crown)
- *     7. Level 7: 🦕 Dino Canyon (Amber puck with topic badge)
- *     8. Level 8: 🚀 Sky Lookout (Cosmic Violet puck with topic badge)
- *     9. Level 9: 🎵 Melody Ridge (Rose Pink puck with topic badge)
- *     10. Level 10: 🏆 Summit Champion (Grand Gold Finish Point Trophy at the mountain peak!)
- * - Full Interactive HUD:
- *     * Top: Lives ❤️ 5/5 +, Gold Coins 🟡 12,345 +
- *     * Side boosters: Island Mail ✉️ (with unread badge), Daily Gift Box 🎁, Lucky Spin 🎡
- *     * Bottom dock: Quick settings (Sound, Music, Power) and Store cart 🛒
+ * Implements a clean tropical island level map:
+ * - High-resolution realistic 3D island artwork with its own original roads & paths.
+ * - Clean neutral numbered level markers placed along the island's original layout:
+ *     1. Level 1: Alphabet Beach (Actual bottom beach start above LEVEL 1 banner)
+ *     2. Level 2: Number Coral (Right coastal path marker "2")
+ *     3. Level 3: Color Lagoon (Lagoon bridge marker "3")
+ *     4. Level 4: Shape Shore (Left mountain trail milestone)
+ *     5. Level 5: Animal Jungle (Left plateau marker "5")
+ *     6. Level 6: Treasure Milestone (Mid-right wooden bridge)
+ *     7. Level 7: Dino Canyon (Upper-right cliff trail)
+ *     8. Level 8: Sky Lookout (Upper waterfall bridge)
+ *     9. Level 9: Melody Ridge (Upper mountain marker "9")
+ *     10. Level 10: Summit Champion (Summit marker "10" below the Golden Trophy)
  */
 
 import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Image,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,13 +27,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, {
-  Defs,
-  LinearGradient as SvgGradient,
-  Path,
-  Stop,
-} from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
 import Animated, {
   Easing,
   FadeInUp,
@@ -60,107 +45,118 @@ import type { GameLevel, LevelProgress } from '@/types/game';
 import { playSound, speak } from '@/utils/audio';
 import { notifyScrollActivity } from '@/utils/scrollState';
 
-// 10 Creative Level Themes matching the island terrain
+function buildConnectingRoadPath(points: { x: number; y: number }[]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  const factor = 1 / 7;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+
+    const cp1x = p1.x + (p2.x - p0.x) * factor;
+    const cp1y = p1.y + (p2.y - p0.y) * factor;
+    const cp2x = p2.x - (p3.x - p1.x) * factor;
+    const cp2y = p2.y - (p3.y - p1.y) * factor;
+
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+// 10 Level positions aligned to the tropical island artwork's original layout
 export interface LevelThemeConfig {
   xRatio: number;
   yRatio: number;
   name: string;
   subtitle: string;
   icon: string;
-  accentColor: string;
   speechText: string;
 }
 
 const LEVEL_THEMES: LevelThemeConfig[] = [
   {
-    xRatio: 0.520,
-    yRatio: 0.880,
+    xRatio: 0.500,
+    yRatio: 0.855,
     name: 'Alphabet Beach',
     subtitle: 'ABC Quest',
     icon: '🔤',
-    accentColor: '#00E676',
-    speechText: 'Welcome to Alphabet Beach! Tap to play Level 1!',
+    speechText: 'Welcome to Alphabet Beach! Tap Level 1 to start your learning journey!',
   },
   {
-    xRatio: 0.695,
-    yRatio: 0.772,
+    xRatio: 0.616,
+    yRatio: 0.720,
     name: 'Number Coral',
     subtitle: '123 Count',
     icon: '🔢',
-    accentColor: '#00B0FF',
-    speechText: 'Level 2: Number Coral is coming soon! Keep practicing Level 1 to earn all stars!',
+    speechText: 'Level 2 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.590,
-    yRatio: 0.672,
+    xRatio: 0.430,
+    yRatio: 0.665,
     name: 'Color Lagoon',
-    subtitle: 'Rainbow Bay',
+    subtitle: 'Lagoon Bridge',
     icon: '🎨',
-    accentColor: '#7C4DFF',
-    speechText: 'Level 3: Color Lagoon is coming soon! Paint the tropical island with rainbow colors!',
+    speechText: 'Level 3 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.405,
-    yRatio: 0.575,
+    xRatio: 0.312,
+    yRatio: 0.588,
     name: 'Shape Shore',
-    subtitle: 'Bridge Cross',
-    icon: '🔷',
-    accentColor: '#00E5FF',
-    speechText: 'Level 4: Shape Shore is coming soon! Discover magic shapes hidden along the bridge!',
+    subtitle: 'Mountain Trail',
+    icon: '🔶',
+    speechText: 'Level 4 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.355,
-    yRatio: 0.475,
+    xRatio: 0.382,
+    yRatio: 0.502,
     name: 'Animal Jungle',
-    subtitle: 'Jungle Grove',
+    subtitle: 'Rocky Plateau',
     icon: '🦁',
-    accentColor: '#10B981',
-    speechText: 'Level 5: Animal Jungle is coming soon! Meet friendly safari friends in the palm forest!',
+    speechText: 'Level 5 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.575,
-    yRatio: 0.400,
+    xRatio: 0.580,
+    yRatio: 0.464,
     name: 'Treasure Milestone',
-    subtitle: 'Gold Crown',
+    subtitle: 'Jungle Bridge',
     icon: '👑',
-    accentColor: '#FF1744',
-    speechText: 'Treasure Island Milestone! Reach Level 6 to unlock the secret pirate treasure chest!',
+    speechText: 'Level 6 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.670,
-    yRatio: 0.322,
+    xRatio: 0.646,
+    yRatio: 0.386,
     name: 'Dino Canyon',
-    subtitle: 'Waterfall Tier',
+    subtitle: 'Cliff Ascent',
     icon: '🦕',
-    accentColor: '#F59E0B',
-    speechText: 'Level 7: Dino Canyon is coming soon! Splash past the waterfall to discover dinosaur fossils!',
+    speechText: 'Level 7 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.550,
-    yRatio: 0.240,
+    xRatio: 0.520,
+    yRatio: 0.322,
     name: 'Sky Lookout',
-    subtitle: 'High Plateau',
+    subtitle: 'Waterfall Bridge',
     icon: '🚀',
-    accentColor: '#8B5CF6',
-    speechText: 'Level 8: Sky Lookout is coming soon! Journey high above the clouds on the mountain ridge!',
+    speechText: 'Level 8 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.440,
-    yRatio: 0.165,
+    xRatio: 0.395,
+    yRatio: 0.260,
     name: 'Melody Ridge',
-    subtitle: 'Cliffside Harmony',
+    subtitle: 'Upper Mountain',
     icon: '🎵',
-    accentColor: '#EC4899',
-    speechText: 'Level 9: Melody Ridge is coming soon! Play cheerful songs right under the mountain summit!',
+    speechText: 'Level 9 is coming soon! Play Level 1 now!',
   },
   {
-    xRatio: 0.535,
-    yRatio: 0.085,
+    xRatio: 0.510,
+    yRatio: 0.204,
     name: 'Summit Champion',
-    subtitle: 'Boss Peak',
+    subtitle: 'Grand Finish Point',
     icon: '🏆',
-    accentColor: '#FFD600',
-    speechText: 'Mount Summit Grand Finale! The finish point of the island quest with the Grand Champion Trophy!',
+    speechText: 'Level 10 Finish Point is coming soon! Play Level 1 now!',
   },
 ];
 
@@ -191,22 +187,26 @@ export default function LevelMap({
 }: LevelMapProps) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const { width: windowWidth } = useWindowDimensions();
+  const isDesktop = windowWidth >= 768;
 
-  // Responsive frame: adapts smoothly across phone, tablet, and laptop screens
-  const mapWidth = Math.min(windowWidth, 680);
+  // Fully responsive edge-to-edge layout: fills 100% of the screen on all devices
+  const mapWidth = windowWidth;
   // Artwork aspect ratio is 1376 / 768 (~1.7917)
   const mapHeight = Math.round(mapWidth * (1376 / 768));
-  const nodeSize = Math.min(68, Math.max(52, Math.round(mapWidth * 0.15)));
-  const nodeRadius = nodeSize / 2;
+
+  // Compact, game-like numbered platforms sized cleanly so they sit on the roads without overlapping
+  const platformSize = isDesktop ? 46 : Math.max(34, Math.min(40, Math.round(mapWidth * 0.095)));
+  const bossPlatformSize = isDesktop ? 54 : Math.max(40, Math.min(46, Math.round(mapWidth * 0.11)));
 
   // Easter Egg Modals
   const [giftModalVisible, setGiftModalVisible] = useState(false);
   const [spinModalVisible, setSpinModalVisible] = useState(false);
   const [mailModalVisible, setMailModalVisible] = useState(false);
 
-  const stars =
-    totalStars ??
-    Object.values(progress).reduce((sum, p) => sum + (p?.stars ?? 0), 0);
+  // Selected Level Index (defaults to next active playable level)
+  const [selectedOverride, setSelectedOverride] = useState<{ base: number; idx: number } | null>(
+    null,
+  );
 
   /* ------------------------------------------------------------------ */
   /* Resolve Per-Level State                                            */
@@ -214,21 +214,27 @@ export default function LevelMap({
   const statuses = useMemo(() => {
     return levels.map((level, idx) => {
       const p = progress[level.id];
-      const isCompleted = !!p && (p.completed === true || (p.stars ?? 0) > 0);
-      // Launch scope: Level 1 is unlocked & playable; Levels 2-10 are Coming Soon
+
       const isLevel1 =
-        level.id === 'level-1' || level.order === 1 || level.levelNumber === 1 || idx === 0;
+        level.id === 'level-1' || level.order === 1 || level.levelNumber === 1;
+
+      // Launch scope: Only Level 1 is playable for now; Levels 2-10 are Coming Soon
       const isComingSoon = !isLevel1;
       const isUnlocked = isLevel1;
-      const isMilestone = idx === 5;
-      const isSummit = idx === 9;
-      const theme = LEVEL_THEMES[idx] ?? LEVEL_THEMES[0];
+
+      const isCompleted = !isComingSoon && !!p && (p.completed === true || (p.stars ?? 0) > 0);
+      const mapIndex = Math.max(
+        0,
+        Math.min(LEVEL_THEMES.length - 1, (level.order || level.levelNumber || idx + 1) - 1),
+      );
+      const isSummit = mapIndex === 9;
+      const theme = LEVEL_THEMES[mapIndex] ?? LEVEL_THEMES[0];
 
       return {
         level,
+        mapIndex,
         unlocked: isUnlocked,
         isComingSoon,
-        isMilestone,
         isSummit,
         stars: (p?.stars ?? 0) as 0 | 1 | 2 | 3,
         completed: isCompleted,
@@ -239,39 +245,30 @@ export default function LevelMap({
 
   const activeLevelIndex = statuses.findIndex((s) => s.unlocked && !s.completed);
   const nextIdx = activeLevelIndex >= 0 ? activeLevelIndex : 0;
+  const selectedLevelIndex =
+    selectedOverride && selectedOverride.base === nextIdx ? selectedOverride.idx : nextIdx;
 
   /* ------------------------------------------------------------------ */
-  /* Map Point Coordinates (Aligning to Pedestals in Artwork)          */
+  /* Map Point Coordinates Following the Island's Original Layout       */
   /* ------------------------------------------------------------------ */
-  const nodePoints = useMemo(() => {
-    return statuses.map((_, i) => {
-      const theme = LEVEL_THEMES[i] ?? LEVEL_THEMES[0];
-      const x = mapWidth * theme.xRatio;
-      const y = mapHeight * theme.yRatio;
-      return { x, y };
-    });
-  }, [statuses, mapWidth, mapHeight]);
+  const levelPoints = useMemo(() => {
+    return LEVEL_THEMES.map((theme) => ({
+      x: mapWidth * theme.xRatio,
+      y: mapHeight * theme.yRatio,
+    }));
+  }, [mapWidth, mapHeight]);
 
-  /** Smooth continuous cubic Bezier path connecting every single level */
-  const continuousWaterPath = useMemo(() => {
-    if (nodePoints.length === 0) return '';
-    let d = `M ${nodePoints[0].x.toFixed(1)} ${nodePoints[0].y.toFixed(1)}`;
-    for (let i = 0; i < nodePoints.length - 1; i++) {
-      const p0 = nodePoints[i];
-      const p1 = nodePoints[i + 1];
-      const midY = (p0.y + p1.y) / 2;
-      d += ` C ${p0.x.toFixed(1)} ${midY.toFixed(1)}, ${p1.x.toFixed(1)} ${midY.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
-    }
-    return d;
-  }, [nodePoints]);
+  const connectingRoadPath = useMemo(() => {
+    return buildConnectingRoadPath(levelPoints);
+  }, [levelPoints]);
 
   /* ------------------------------------------------------------------ */
   /* Auto-scroll to active level on mount                                */
   /* ------------------------------------------------------------------ */
   useEffect(() => {
-    // Keep at top on initial load so user sees the redesigned header, mascot, and categories
     if (nextIdx === 0) return;
-    const targetPoint = nodePoints[nextIdx];
+    const activeStatus = statuses[nextIdx];
+    const targetPoint = activeStatus ? levelPoints[activeStatus.mapIndex] : undefined;
     if (!targetPoint) return;
     const t = setTimeout(() => {
       scrollRef.current?.scrollTo({
@@ -280,7 +277,7 @@ export default function LevelMap({
       });
     }, 320);
     return () => clearTimeout(t);
-  }, [nextIdx, nodePoints]);
+  }, [nextIdx, statuses, levelPoints]);
 
   const handleOpenGift = () => {
     void playSound('celebrate');
@@ -306,63 +303,11 @@ export default function LevelMap({
     });
   };
 
+  const summitStatus = statuses.find((s) => s.mapIndex === 9);
+  const firstStatus = statuses.find((s) => s.mapIndex === 0);
+
   return (
     <View style={styles.outerContainer}>
-      {/* ============================================================ */}
-      {/* FLOATING SIDE ACTION BUTTONS                                 */}
-      {/* ============================================================ */}
-      {/* Top-Left Mail Envelope */}
-      <View
-        style={[
-          styles.floatingTopLeftDock,
-          { left: Math.max(12, (windowWidth - mapWidth) / 2 + 12) },
-        ]}
-        pointerEvents="box-none"
-      >
-        <Pressable
-          onPress={handleOpenMail}
-          style={({ pressed }) => [styles.roundSideBtn, styles.mailBtn, pressed && styles.btnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Mail messages"
-        >
-          <Text style={{ fontSize: 22 }}>✉️</Text>
-          <View style={styles.sideBadgeRed}><Text style={styles.sideBadgeText}>4</Text></View>
-        </Pressable>
-      </View>
-
-      {/* Top-Right Gift & Lucky Spin Wheel */}
-      <View
-        style={[
-          styles.floatingTopRightDock,
-          { right: Math.max(12, (windowWidth - mapWidth) / 2 + 12) },
-        ]}
-        pointerEvents="box-none"
-      >
-        {/* Golden Gift Box */}
-        <Pressable
-          onPress={handleOpenGift}
-          style={({ pressed }) => [styles.roundSideBtn, styles.giftBoxBtn, pressed && styles.btnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Daily Gift Box"
-        >
-          <Text style={{ fontSize: 24 }}>🎁</Text>
-          <View style={styles.sideBadgeRed}><Text style={styles.sideBadgeText}>!</Text></View>
-        </Pressable>
-
-        {/* Lucky Spin Wheel */}
-        <Pressable
-          onPress={handleOpenSpin}
-          style={({ pressed }) => [styles.roundSideBtn, styles.spinWheelBtn, pressed && styles.btnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Lucky Spin Wheel"
-        >
-          <Text style={{ fontSize: 22 }}>🎡</Text>
-          <View style={styles.spinTimerPill}><Text style={styles.spinTimerText}>16h 45m</Text></View>
-        </Pressable>
-      </View>
-
-
-
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
@@ -376,14 +321,25 @@ export default function LevelMap({
         onMomentumScrollBegin={notifyScrollActivity}
         onMomentumScrollEnd={notifyScrollActivity}
       >
-        {headerComponent}
-
-
+        {headerComponent ? (
+          <View style={styles.headerLayer} pointerEvents="box-none">
+            {headerComponent}
+          </View>
+        ) : null}
 
         {/* ============================================================ */}
         {/* REALISTIC 3D TROPICAL ISLAND WORLD CANVAS                    */}
         {/* ============================================================ */}
-        <View style={[styles.mapCanvas, { width: mapWidth, height: mapHeight }]}>
+        <View
+          style={[
+            styles.mapCanvas,
+            {
+              width: mapWidth,
+              height: mapHeight,
+              marginTop: isDesktop ? -14 : -8,
+            },
+          ]}
+        >
           {/* 1. High-Resolution Realistic Island Game Artwork */}
           <Image
             source={require('@/assets/images/tropical_island_map.jpg')}
@@ -393,72 +349,212 @@ export default function LevelMap({
 
           {/* Seamless sky blend overlay at the top edge of the map canvas */}
           <LinearGradient
-            colors={['#2BA1EB', 'rgba(43, 161, 235, 0.65)', 'rgba(43, 161, 235, 0)']}
+            colors={
+              isDark
+                ? ['rgba(9, 26, 54, 0.96)', 'rgba(9, 26, 54, 0.55)', 'rgba(9, 26, 54, 0)']
+                : ['#2EA5EC', 'rgba(46, 165, 236, 0.55)', 'rgba(46, 165, 236, 0)']
+            }
             style={styles.topSkySeamlessBlend}
             pointerEvents="none"
           />
 
-          {/* 2. Realistic Water & Island Sparkle Highlights */}
+          {/* Seamless ocean blend overlay at the bottom edge of the map canvas */}
+          <LinearGradient
+            colors={
+              isDark
+                ? ['rgba(20, 60, 116, 0)', 'rgba(20, 60, 116, 0.72)', '#143C74']
+                : ['rgba(24, 137, 197, 0)', 'rgba(24, 137, 197, 0.65)', '#1889C5']
+            }
+            style={styles.bottomOceanSeamlessBlend}
+            pointerEvents="none"
+          />
+
+          {/* Continuous Connecting Game Road From Level 1 Through Level 10 */}
+          {connectingRoadPath ? (
+            <View
+              style={[styles.roadOverlayWrap, { width: mapWidth, height: mapHeight }]}
+              pointerEvents="none"
+            >
+              <Svg width={mapWidth} height={mapHeight}>
+                <Path
+                  d={connectingRoadPath}
+                  y={2.5}
+                  stroke="rgba(15, 23, 42, 0.28)"
+                  strokeWidth={isDesktop ? 21 : 16}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <Path
+                  d={connectingRoadPath}
+                  stroke="#B0895A"
+                  strokeWidth={isDesktop ? 17 : 13}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <Path
+                  d={connectingRoadPath}
+                  stroke="#FDE6BA"
+                  strokeWidth={isDesktop ? 11.5 : 8.5}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <Path
+                  d={connectingRoadPath}
+                  stroke="rgba(148, 102, 52, 0.68)"
+                  strokeWidth={isDesktop ? 3.4 : 2.6}
+                  strokeDasharray="6, 9"
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </View>
+          ) : null}
+
+          {/* Floating Action Buttons (Mail, Gift, Wheel) integrated into upper-right island sky */}
+          <View
+            style={[
+              styles.floatingRightActionDock,
+              {
+                right: isDesktop ? 24 : 14,
+                top: Math.max(28, Math.round(mapHeight * 0.135)),
+              },
+            ]}
+            pointerEvents="box-none"
+          >
+            {/* Mail Envelope */}
+            <Pressable
+              onPress={handleOpenMail}
+              style={({ pressed }) => [styles.roundSideBtn, styles.mailBtn, pressed && styles.btnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Mail messages"
+            >
+              <Text style={{ fontSize: 20 }}>✉️</Text>
+              <View style={styles.sideBadgeRed}><Text style={styles.sideBadgeText}>4</Text></View>
+            </Pressable>
+
+            {/* Golden Gift Box */}
+            <Pressable
+              onPress={handleOpenGift}
+              style={({ pressed }) => [styles.roundSideBtn, styles.giftBoxBtn, pressed && styles.btnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Daily Gift Box"
+            >
+              <Text style={{ fontSize: 20 }}>🎁</Text>
+              <View style={styles.sideBadgeRed}><Text style={styles.sideBadgeText}>!</Text></View>
+            </Pressable>
+
+            {/* Lucky Spin Wheel */}
+            <Pressable
+              onPress={handleOpenSpin}
+              style={({ pressed }) => [styles.roundSideBtn, styles.spinWheelBtn, pressed && styles.btnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Lucky Spin Wheel"
+            >
+              <Text style={{ fontSize: 20 }}>🎡</Text>
+              <View style={styles.spinTimerPill}><Text style={styles.spinTimerText}>Free</Text></View>
+            </Pressable>
+          </View>
+
+          {/* 2. Realistic Water Sparkle Highlights */}
           <WaterGlint x={mapWidth * 0.25} y={mapHeight * 0.82} delay={0} />
           <WaterGlint x={mapWidth * 0.72} y={mapHeight * 0.88} delay={600} />
           <WaterGlint x={mapWidth * 0.76} y={mapHeight * 0.62} delay={1200} />
           <WaterGlint x={mapWidth * 0.16} y={mapHeight * 0.44} delay={400} />
-          <WaterGlint x={mapWidth * 0.52} y={mapHeight * 0.12} delay={900} />
+          <WaterGlint x={mapWidth * 0.14} y={mapHeight * 0.24} delay={900} />
 
           {/* ========================================================== */}
-          {/* SVG CONTINUOUS WATER WAKE TRAIL (Physical Connection)      */}
+          {/* FINISH POINT BANNER ABOVE LEVEL 10 (BELOW SUMMIT TROPHY)   */}
           {/* ========================================================== */}
-          <Svg width={mapWidth} height={mapHeight} style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Defs>
-              <SvgGradient id="waterTrailGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <Stop offset="0%" stopColor="#FFE082" />
-                <Stop offset="30%" stopColor="#80D8FF" />
-                <Stop offset="70%" stopColor="#00E5FF" />
-                <Stop offset="100%" stopColor="#00E676" />
-              </SvgGradient>
-              <SvgGradient id="wakeGlowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <Stop offset="0%" stopColor="rgba(255, 255, 255, 0.95)" />
-                <Stop offset="100%" stopColor="rgba(255, 255, 255, 0.7)" />
-              </SvgGradient>
-            </Defs>
-
-            {/* Glowing Water Splash Wake underneath the path */}
-            <Path
-              d={continuousWaterPath}
-              stroke="url(#wakeGlowGrad)"
-              strokeWidth="22"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-
-            {/* Vibrant Turquoise Stream connecting the nodes */}
-            <Path
-              d={continuousWaterPath}
-              stroke="url(#waterTrailGrad)"
-              strokeWidth="12"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-
-            {/* Luminous Golden Stepping Dots along the trail */}
-            <Path
-              d={continuousWaterPath}
-              stroke="#FFFFFF"
-              strokeWidth="4.5"
-              fill="none"
-              strokeDasharray="4, 13"
-              strokeLinecap="round"
-            />
-          </Svg>
+          {levelPoints[9] && summitStatus && (
+            <View
+              style={[
+                styles.finishPointBannerWrap,
+                {
+                  left: levelPoints[9].x - 52,
+                  top: levelPoints[9].y - (bossPlatformSize / 2 + 28),
+                },
+              ]}
+              pointerEvents="box-none"
+            >
+              <Pressable
+                onPress={() => {
+                  if (summitStatus.unlocked) {
+                    void playSound('tap');
+                    onLevelPress?.(summitStatus.level);
+                  } else {
+                    void playSound('tap');
+                    void speak(
+                      'Level 10 Finish Point is coming soon! Play Level 1 now!',
+                      { interrupt: true },
+                    );
+                  }
+                }}
+                style={({ pressed }) => [
+                  styles.finishPointBadge,
+                  pressed && styles.btnPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Finish Point Level 10"
+              >
+                <View style={styles.finishPointNeutral}>
+                  <Text style={styles.finishFlagIcon}>🏁</Text>
+                  <Text style={styles.finishPointLabel}>FINISH</Text>
+                  <Text style={styles.finishTrophyIcon}>🏆</Text>
+                </View>
+                <View style={styles.finishPointer} pointerEvents="none" />
+              </Pressable>
+            </View>
+          )}
 
           {/* ========================================================== */}
-          {/* CREATIVE 3D STEPPING STONE BUTTONS (Levels 1 to 10)        */}
+          {/* LEVEL 1 LABEL / PLAY PIN POSITIONED DIRECTLY ABOVE LEVEL 1 */}
+          {/* ========================================================== */}
+          {levelPoints[0] && firstStatus && (
+            <View
+              style={[
+                styles.floatingPlayPinWrap,
+                {
+                  left: levelPoints[0].x - 52,
+                  top: levelPoints[0].y - (platformSize / 2 + 46),
+                },
+              ]}
+              pointerEvents="box-none"
+            >
+              <Pressable
+                onPress={() => {
+                  void playSound('tap');
+                  onLevelPress?.(firstStatus.level);
+                }}
+                style={({ pressed }) => [
+                  styles.playButtonPin,
+                  pressed && styles.btnPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Level 1 Start"
+              >
+                <View style={styles.playButtonNeutral}>
+                  <Text style={styles.playButtonArrow}>▶</Text>
+                  <Text style={styles.playButtonLabel}>LEVEL 1</Text>
+                </View>
+                {/* Downward pointer triangle pointing directly down to Level 1 */}
+                <View style={styles.playButtonPointer} pointerEvents="none" />
+              </Pressable>
+            </View>
+          )}
+
+          {/* ========================================================== */}
+          {/* INTERACTIVE LEVEL BUTTONS (ALL 10 LEVELS ON ISLAND LAYOUT) */}
           {/* ========================================================== */}
           {statuses.map((s, idx) => {
-            const pt = nodePoints[idx] ?? { x: mapWidth / 2, y: 800 };
-            const isNext = idx === nextIdx;
+            const pt = levelPoints[s.mapIndex] ?? { x: mapWidth / 2, y: 800 };
+            const isSummit = s.isSummit;
+            const currentSize = isSummit ? bossPlatformSize : platformSize;
+            const currentRadius = currentSize / 2;
+            const isSelected = idx === selectedLevelIndex;
 
             return (
               <View
@@ -466,31 +562,35 @@ export default function LevelMap({
                 style={[
                   styles.nodeAbsoluteSlot,
                   {
-                    width: nodeSize,
-                    height: nodeSize,
-                    left: pt.x - nodeRadius,
-                    top: pt.y - nodeRadius,
+                    width: currentSize,
+                    height: currentSize,
+                    left: pt.x - currentRadius,
+                    top: pt.y - currentRadius,
+                    zIndex: isSelected ? 25 : 10 + s.mapIndex,
                   },
                 ]}
               >
-                <CreativeIslandPedestal
+                <MapLevelPlatform
                   level={s.level}
-                  index={idx}
+                  index={s.mapIndex}
                   theme={s.theme}
                   unlocked={s.unlocked}
                   isComingSoon={s.isComingSoon}
-                  isMilestone={s.isMilestone}
-                  isSummit={s.isSummit}
-                  completed={s.completed}
                   stars={s.stars}
-                  isNext={isNext}
-                  isDark={isDark}
-                  nodeSize={nodeSize}
-                  nodeRadius={nodeRadius}
+                  isSummit={isSummit}
+                  isDesktop={isDesktop}
+                  size={currentSize}
                   onPress={() => {
+                    setSelectedOverride({ base: nextIdx, idx });
                     if (s.unlocked) {
                       void playSound('tap');
                       onLevelPress?.(s.level);
+                    } else {
+                      void playSound('tap');
+                      void speak(
+                        `Level ${s.mapIndex + 1} is coming soon! Play Level 1 now!`,
+                        { interrupt: true },
+                      );
                     }
                   }}
                 />
@@ -498,9 +598,19 @@ export default function LevelMap({
             );
           })}
 
-          {/* Seamless bottom ocean extension to match bottom ocean color */}
-          <View style={[styles.bottomOceanExtension, { width: mapWidth }]} pointerEvents="none" />
         </View>
+
+        {/* Seamless bottom ocean extension matching the artwork's bottom edge (#1889C5) */}
+        <View
+          style={[
+            styles.bottomOceanExtension,
+            {
+              width: mapWidth,
+              backgroundColor: isDark ? '#143C74' : '#1889C5',
+            },
+          ]}
+          pointerEvents="none"
+        />
       </ScrollView>
 
       {/* Daily Gift Modal */}
@@ -542,7 +652,7 @@ export default function LevelMap({
           <Animated.View entering={FadeInUp.duration(320)} style={styles.modalCard}>
             <Text style={{ fontSize: 52, marginBottom: 6 }}>✉️🌟</Text>
             <Text style={styles.modalTitle}>Island Mailbox</Text>
-            <Text style={styles.modalMessage}>"Keep practicing Level 1! You are doing fantastic, Little Explorer!" — Sparky ⭐</Text>
+            <Text style={styles.modalMessage}>&ldquo;Keep exploring the island! You are doing fantastic, Little Explorer!&rdquo; — Sparky ⭐</Text>
             <Pressable onPress={() => { void playSound('pop'); setMailModalVisible(false); }} style={styles.modalClaimBtn}>
               <Text style={styles.modalClaimBtnText}>AWESOME! 👍</Text>
             </Pressable>
@@ -559,11 +669,11 @@ export default function LevelMap({
 
 function wigglePedestal(value: SharedValue<number>): void {
   value.value = withSequence(
-    withTiming(-9, { duration: 70 }),
-    withTiming(9, { duration: 70 }),
-    withTiming(-6, { duration: 70 }),
-    withTiming(6, { duration: 70 }),
-    withTiming(0, { duration: 80 }),
+    withTiming(-7, { duration: 60 }),
+    withTiming(7, { duration: 60 }),
+    withTiming(-4, { duration: 60 }),
+    withTiming(4, { duration: 60 }),
+    withTiming(0, { duration: 70 }),
   );
 }
 
@@ -619,23 +729,19 @@ function WaterGlint({ x, y, delay }: { x: number; y: number; delay: number }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*         Creative 3D Stepping Stone Button                                  */
+/*         Natural Map Level Platform (Clean Neutral Island Marker)           */
 /* -------------------------------------------------------------------------- */
 
-function CreativeIslandPedestal({
+function MapLevelPlatform({
   level,
   index,
   theme,
   unlocked,
   isComingSoon = false,
-  isMilestone = false,
-  isSummit = false,
-  completed,
   stars,
-  isNext,
-  isDark = false,
-  nodeSize,
-  nodeRadius,
+  isSummit = false,
+  isDesktop = false,
+  size,
   onPress,
 }: {
   level: GameLevel;
@@ -643,14 +749,10 @@ function CreativeIslandPedestal({
   theme: LevelThemeConfig;
   unlocked: boolean;
   isComingSoon?: boolean;
-  isMilestone?: boolean;
-  isSummit?: boolean;
-  completed: boolean;
   stars: 0 | 1 | 2 | 3;
-  isNext: boolean;
-  isDark?: boolean;
-  nodeSize: number;
-  nodeRadius: number;
+  isSummit?: boolean;
+  isDesktop?: boolean;
+  size: number;
   onPress: () => void;
 }) {
   const shake = useSharedValue(0);
@@ -658,46 +760,14 @@ function CreativeIslandPedestal({
     transform: [{ translateX: shake.value }],
   }));
 
-  // Player Mascot Pin Bouncing Animation
-  const pinBounce = useSharedValue(0);
-  useEffect(() => {
-    if (isNext && unlocked) {
-      pinBounce.value = withRepeat(
-        withSequence(
-          withTiming(-8, { duration: 420 }),
-          withTiming(0, { duration: 420 }),
-        ),
-        -1,
-        true,
-      );
-    }
-  }, [isNext, unlocked, pinBounce]);
-
-  const pinAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: pinBounce.value }],
-  }));
-
-  // Pulsing Halo for Active Level
-  const haloScale = useSharedValue(1);
-  useEffect(() => {
-    if (isNext && unlocked) {
-      haloScale.value = withRepeat(
-        withSequence(
-          withTiming(1.18, { duration: 900, easing: Easing.inOut(Easing.ease) }),
-          withTiming(1.0, { duration: 900, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1,
-        true,
-      );
-    }
-  }, [isNext, unlocked, haloScale]);
-
-  const haloAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: haloScale.value }],
-  }));
-
-  const isCompleted = completed || stars > 0;
   const currentLvl = level.order || level.levelNumber || index + 1;
+  const numberFontSize = isSummit
+    ? isDesktop
+      ? 20
+      : 16
+    : isDesktop
+      ? 18
+      : 15;
 
   const handlePress = () => {
     if (unlocked) {
@@ -705,124 +775,107 @@ function CreativeIslandPedestal({
       return;
     }
     wigglePedestal(shake);
-    void playSound('tap');
-    void speak(theme.speechText, { interrupt: true });
+    onPress();
   };
 
   return (
-    <Animated.View style={[styles.pedestalWrapper, shakeStyle]}>
-      {/* Active Level Pulsing Halo Ring */}
-      {isNext && unlocked && (
-        <Animated.View
+    <Animated.View style={[styles.platformWrapper, shakeStyle]}>
+      {/* Clean Neutral Level Button (Levels 1 to 10) */}
+      <Pressable
+        onPress={handlePress}
+        hitSlop={8}
+        style={({ pressed }) => [
+          styles.levelButton,
+          unlocked ? styles.levelButtonUnlocked : styles.levelButtonLocked,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+          },
+          pressed && styles.hotspotPressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isComingSoon
+            ? `${theme.name} Level ${currentLvl} Coming Soon`
+            : `${theme.name} Level ${currentLvl}`
+        }
+      >
+        <View
           style={[
-            styles.activePulsingHalo,
+            styles.levelGlossBevel,
             {
-              width: nodeSize + 24,
-              height: nodeSize + 24,
-              borderRadius: (nodeSize + 24) / 2,
+              width: Math.round(size * 0.62),
+              height: Math.max(5, Math.round(size * 0.22)),
+              borderRadius: Math.round(size * 0.12),
             },
-            haloAnimatedStyle,
           ]}
           pointerEvents="none"
         />
-      )}
-
-      {/* Active Player Character Avatar Pin */}
-      {isNext && unlocked && (
-        <Animated.View style={[styles.playerAvatarPin, pinAnimatedStyle]} pointerEvents="none">
-          <View style={styles.playerAvatarBubble}>
-            <Text style={styles.playerAvatarBubbleText}>PLAY! 🚀</Text>
-          </View>
-          <View style={styles.playerAvatarFrame}>
-            <Text style={styles.playerAvatarEmoji}>🌟</Text>
-          </View>
-          <View style={styles.playerAvatarArrow} />
-        </Animated.View>
-      )}
-
-      {/* 3D Stepping Stone Interactive Button */}
-      <Pressable
-        onPress={handlePress}
-        style={({ pressed }) => [
-          styles.pedestalButton,
-          isSummit
-            ? styles.puckSummitGold
-            : isMilestone
-              ? styles.puckMilestoneRed
-              : unlocked
-                ? styles.puckActiveGreen
-                : isCompleted
-                  ? styles.puckCompletedBlue
-                  : index === 1
-                    ? styles.puckOceanRock
-                    : styles.puckLockedSilver,
-          {
-            width: nodeSize,
-            height: nodeSize,
-            borderRadius: nodeRadius,
-          },
-          isNext && unlocked && styles.pedestalButtonActiveGlow,
-          pressed && styles.pedestalButtonPressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={`${theme.name} Level ${currentLvl}`}
-      >
-        {/* Top Gloss Reflection Bevel */}
-        <View style={styles.pedestalGlossBevel} pointerEvents="none" />
-
-        {/* Center Content */}
-        {isSummit ? (
-          <Text style={{ fontSize: 24 }}>🏆</Text>
-        ) : isMilestone ? (
-          <Text style={{ fontSize: 22 }}>👑</Text>
-        ) : unlocked ? (
-          <View style={styles.pedestalCenterActive}>
-            <Text style={styles.pedestalNumberText}>{currentLvl}</Text>
-          </View>
-        ) : (
-          <View style={styles.pedestalCenterLocked}>
-            <View style={styles.lockedNumberRow}>
-              <Text
-                style={
-                  index === 1
-                    ? styles.pedestalNumberTextOcean
-                    : styles.pedestalNumberTextLocked
-                }
-              >
-                {currentLvl}
-              </Text>
-              <Text style={styles.pedestalLockSmallEmoji}>🔒</Text>
-            </View>
-          </View>
-        )}
-      </Pressable>
-
-      {/* Level Label Pill */}
-      <View
-        style={[
-          styles.levelLabelPill,
-          unlocked && styles.levelLabelPillActive,
-          isMilestone && styles.levelLabelPillMilestone,
-          isSummit && styles.levelLabelPillSummit,
-          index === 1 && styles.levelLabelPillOcean,
-        ]}
-        pointerEvents="none"
-      >
         <Text
           style={[
-            styles.levelLabelText,
-            (unlocked || isMilestone || isSummit) && styles.levelLabelTextLight,
-            index === 1 && styles.levelLabelTextOcean,
+            styles.levelNumberText,
+            { fontSize: numberFontSize },
+            unlocked ? styles.levelNumberTextUnlocked : styles.levelNumberTextLocked,
           ]}
         >
-          {isSummit ? '🏆 FINISH' : isMilestone ? '👑 TREASURE' : `LVL ${currentLvl}`}
+          {currentLvl}
         </Text>
-      </View>
+      </Pressable>
 
-      {/* Engaging Topic Subtitle Badge */}
-      <View style={styles.topicSubtitleBadge} pointerEvents="none">
-        <Text style={styles.topicSubtitleText}>{theme.name}</Text>
-      </View>
+      {/* Lock Badge on Top-Right Rim for Locked / Coming Soon Levels */}
+      {!unlocked && (
+        <View style={styles.lockBadgeCorner} pointerEvents="none">
+          <Text style={styles.lockBadgeEmoji}>🔒</Text>
+        </View>
+      )}
+
+      {/* Coming Soon Pill below Levels 2-10; Star Rating Pill below Level 1 */}
+      {isComingSoon ? (
+        <View
+          style={[
+            styles.comingSoonWrap,
+            { bottom: isDesktop ? -16 : -12 },
+          ]}
+          pointerEvents="none"
+        >
+          <View style={styles.comingSoonPill}>
+            <Text
+              style={[
+                styles.comingSoonText,
+                !isDesktop && styles.comingSoonTextCompact,
+              ]}
+              numberOfLines={1}
+            >
+              Coming Soon
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.platformStarRatingPill,
+            { bottom: isDesktop ? -14 : -11 },
+          ]}
+          pointerEvents="none"
+        >
+          {[1, 2, 3].map((starIdx) => {
+            const isFilled = starIdx <= stars;
+            return (
+              <Text
+                key={starIdx}
+                style={[
+                  styles.starIconText,
+                  !isDesktop && styles.starIconTextCompact,
+                  isFilled ? styles.starIconFilled : styles.starIconEmpty,
+                ]}
+              >
+                {isFilled ? '★' : '☆'}
+              </Text>
+            );
+          })}
+        </View>
+      )}
     </Animated.View>
   );
 }
@@ -834,137 +887,44 @@ function CreativeIslandPedestal({
 const styles = StyleSheet.create({
   outerContainer: {
     flex: 1,
+    width: '100%',
     backgroundColor: 'transparent',
-    overflow: 'hidden',
   },
   scroll: {
     flex: 1,
+    width: '100%',
   },
   scrollContent: {
     alignItems: 'center',
-    paddingBottom: 40,
+    width: '100%',
+    paddingBottom: 0,
   },
-
-  // =========================================================================
-  // Top HUD Bar (Lives ❤️ 5/5 + and Coins 🟡 123456 +)
-  // =========================================================================
-  topHudContainer: {
-    width: '94%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 10,
-    marginBottom: 6,
+  headerLayer: {
+    width: '100%',
     zIndex: 10,
   },
-  hudCapsuleLives: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderRadius: 22,
-    borderWidth: 2.5,
-    borderColor: '#BAE6FD',
-    borderBottomWidth: 4,
-    borderBottomColor: '#38BDF8',
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    gap: 7,
-    shadowColor: '#0284C7',
-    shadowOpacity: 0.28,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  hudHeartEmoji: { fontSize: 19 },
-  hudHeartsBar: { flexDirection: 'row', alignItems: 'center' },
-  hudGreenPlusBadge: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#00E676',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#00C853',
-    shadowOpacity: 0.35,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  hudGreenPlusText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '900',
-    lineHeight: 15,
-  },
-  hudIslandTitlePill: {
-    backgroundColor: 'rgba(0, 52, 77, 0.9)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#FFE082',
-    borderBottomWidth: 3,
-    borderBottomColor: '#FFB300',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  hudIslandTitleText: {
-    color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '900',
-    letterSpacing: 0.4,
-    textShadowColor: 'rgba(0, 0, 0, 0.4)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  hudCapsuleCoins: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderRadius: 22,
-    borderWidth: 2.5,
-    borderColor: '#BAE6FD',
-    borderBottomWidth: 4,
-    borderBottomColor: '#38BDF8',
-    paddingVertical: 5,
-    paddingHorizontal: 11,
-    gap: 7,
-    shadowColor: '#0284C7',
-    shadowOpacity: 0.28,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  hudCoinEmoji: { fontSize: 17 },
-  hudCoinValueText: {
-    color: '#0284C7',
-    fontSize: 13.5,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
 
   // =========================================================================
-  // Floating Action Docks (Top-Left, Top-Right, Bottom-Left, Bottom-Right)
+  // Floating Action Dock (Mail, Gift, Wheel on Right Side)
   // =========================================================================
-  floatingTopLeftDock: {
+  floatingRightActionDock: {
     position: 'absolute',
-    top: 240,
-    left: 12,
-    zIndex: 99,
+    zIndex: 45,
+    gap: 10,
+    alignItems: 'center',
   },
   roundSideBtn: {
-    width: 48,
-    height: 50,
-    borderRadius: 25,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2.5,
-    borderBottomWidth: 4.5,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
     shadowColor: '#000',
-    shadowOpacity: 0.28,
-    shadowRadius: 6,
-    elevation: 6,
+    shadowOpacity: 0.22,
+    shadowRadius: 4,
+    elevation: 5,
     position: 'relative',
   },
   mailBtn: {
@@ -974,33 +934,23 @@ const styles = StyleSheet.create({
   },
   sideBadgeRed: {
     position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    top: -3,
+    right: -3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: '#FF1744',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#FF1744',
-    shadowOpacity: 0.4,
-    shadowRadius: 3,
     elevation: 3,
   },
   sideBadgeText: {
     color: '#FFFFFF',
-    fontSize: 10.5,
+    fontSize: 9.5,
     fontWeight: '900',
-  },
-
-  floatingTopRightDock: {
-    position: 'absolute',
-    top: 240,
-    right: 12,
-    zIndex: 99,
-    gap: 12,
+    lineHeight: 12,
   },
   giftBoxBtn: {
     backgroundColor: '#FFD600',
@@ -1014,87 +964,18 @@ const styles = StyleSheet.create({
   },
   spinTimerPill: {
     position: 'absolute',
-    bottom: -9,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
-    borderRadius: 7,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
+    bottom: -7,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    borderRadius: 5,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderColor: 'rgba(255, 255, 255, 0.4)',
   },
   spinTimerText: {
     color: '#FFFFFF',
     fontSize: 7.5,
     fontWeight: '900',
-  },
-
-  // Bottom-Left Quick Settings Dock (Power, Music, Sound, Gear)
-  floatingBottomLeftDock: {
-    position: 'absolute',
-    bottom: 25,
-    left: 12,
-    zIndex: 99,
-  },
-  quickSettingsCapsule: {
-    backgroundColor: '#00ACC1',
-    borderRadius: 26,
-    borderWidth: 2.5,
-    borderColor: '#80DEEA',
-    borderBottomWidth: 4.5,
-    borderBottomColor: '#006064',
-    paddingVertical: 7,
-    paddingHorizontal: 7,
-    alignItems: 'center',
-    gap: 9,
-    shadowColor: '#006064',
-    shadowOpacity: 0.38,
-    shadowRadius: 8,
-    elevation: 7,
-  },
-  quickSettingItem: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickSettingGearItem: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#00E5FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    shadowColor: '#00B0FF',
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-
-  // Bottom-Right Pink Shop Button
-  floatingBottomRightDock: {
-    position: 'absolute',
-    bottom: 30,
-    right: 14,
-    zIndex: 99,
-  },
-  shopBtnPink: {
-    width: 56,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#FF2A85',
-    borderColor: '#FF80AB',
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderBottomColor: '#C2185B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#C2185B',
-    shadowOpacity: 0.38,
-    shadowRadius: 8,
-    elevation: 7,
   },
 
   btnPressed: {
@@ -1103,28 +984,38 @@ const styles = StyleSheet.create({
   },
 
   // =========================================================================
-  // Map Canvas & High-Resolution Background Artwork
+  // Map Canvas & Background Artwork
   // =========================================================================
   mapCanvas: {
     position: 'relative',
     overflow: 'hidden',
-    marginTop: -4,
+    zIndex: 1,
   },
   topSkySeamlessBlend: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 48,
+    height: 34,
     zIndex: 2,
   },
-  bottomOceanExtension: {
+  bottomOceanSeamlessBlend: {
     position: 'absolute',
-    bottom: -60,
+    bottom: 0,
     left: 0,
     right: 0,
-    height: 60,
-    backgroundColor: '#1781BD',
+    height: 44,
+    zIndex: 2,
+  },
+  roadOverlayWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    zIndex: 4,
+  },
+  bottomOceanExtension: {
+    height: 92,
+    marginTop: -2,
   },
   mapBackgroundImage: {
     position: 'absolute',
@@ -1139,423 +1030,349 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   waterGlintEmoji: {
-    fontSize: 20,
+    fontSize: 18,
     color: '#FFFFFF',
     textShadowColor: '#00E5FF',
     textShadowRadius: 8,
   },
 
   // =========================================================================
-  // Level Node Positioning & 3D Buttons
+  // Finish Point Banner Positioned Above Level 10 (Below Summit Trophy)
+  // =========================================================================
+  finishPointBannerWrap: {
+    position: 'absolute',
+    width: 104,
+    alignItems: 'center',
+    zIndex: 40,
+  },
+  finishPointBadge: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+  },
+  finishPointNeutral: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    borderBottomWidth: 2.5,
+    borderBottomColor: '#94A3B8',
+  },
+  finishFlagIcon: {
+    fontSize: 10,
+  },
+  finishPointLabel: {
+    color: '#0F172A',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  finishTrophyIcon: {
+    fontSize: 10,
+  },
+  finishPointer: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 5,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#94A3B8',
+    alignSelf: 'center',
+    marginTop: -1,
+  },
+
+  // =========================================================================
+  // Primary Play Button Positioned Above Level 1
+  // =========================================================================
+  floatingPlayPinWrap: {
+    position: 'absolute',
+    width: 104,
+    alignItems: 'center',
+    zIndex: 40,
+  },
+  playButtonPin: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+  },
+  playButtonNeutral: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#64748B',
+  },
+  playButtonArrow: {
+    color: '#0F172A',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  playButtonLabel: {
+    color: '#0F172A',
+    fontSize: 12.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  playButtonPointer: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 7,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#64748B',
+    alignSelf: 'center',
+    marginTop: -1,
+  },
+
+  // =========================================================================
+  // Level Platform System (Clean Neutral Level Buttons Without Level Colors)
   // =========================================================================
   nodeAbsoluteSlot: {
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pedestalWrapper: {
+  platformWrapper: {
     alignItems: 'center',
+    justifyContent: 'center',
     position: 'relative',
   },
-
-  // Pulsing Halo for Active Level
-  activePulsingHalo: {
-    position: 'absolute',
-    borderWidth: 3.5,
-    borderColor: '#FFEB3B',
-    backgroundColor: 'rgba(255, 235, 59, 0.25)',
-    top: -12,
-  },
-
-  // Active Player Character Pin hovering over Active Level
-  playerAvatarPin: {
-    position: 'absolute',
-    top: -64,
+  levelButton: {
     alignItems: 'center',
-    zIndex: 10,
-  },
-  playerAvatarBubble: {
-    backgroundColor: '#00E676',
-    borderColor: '#FFFFFF',
+    justifyContent: 'center',
+    position: 'relative',
     borderWidth: 2,
-    borderBottomWidth: 3,
-    borderBottomColor: '#00A344',
-    borderRadius: 10,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    marginBottom: 2,
-    shadowColor: '#00A344',
+    borderBottomWidth: 4,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.28,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
+  levelButtonUnlocked: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderColor: '#FFFFFF',
+    borderBottomColor: '#64748B',
+  },
+  levelButtonLocked: {
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+    borderBottomColor: '#94A3B8',
+  },
+  levelGlossBevel: {
+    position: 'absolute',
+    top: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+  },
+  levelNumberText: {
+    fontWeight: '900',
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  levelNumberTextUnlocked: {
+    color: '#0F172A',
+  },
+  levelNumberTextLocked: {
+    color: '#1E293B',
+  },
+  lockBadgeCorner: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    borderRadius: 9,
+    width: 18,
+    height: 18,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    zIndex: 12,
+    shadowColor: '#000',
     shadowOpacity: 0.3,
-    shadowRadius: 3,
+    shadowRadius: 2,
     elevation: 4,
   },
-  playerAvatarBubbleText: {
-    color: '#FFFFFF',
+  lockBadgeEmoji: {
     fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.4,
+    lineHeight: 11.5,
   },
-  playerAvatarFrame: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#FF80AB',
-    borderColor: '#FFFFFF',
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderBottomColor: '#C2185B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 3,
-  },
-  playerAvatarEmoji: { fontSize: 18 },
-  playerAvatarArrow: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 5,
-    borderRightWidth: 5,
-    borderTopWidth: 6,
-    borderStyle: 'solid',
-    backgroundColor: 'transparent',
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: '#C2185B',
-    marginTop: -2,
-  },
-
-  // Cylindrical 3D Buttons & Interactive Hotspots
-  pedestalButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  puckActiveGreen: {
-    backgroundColor: '#00E676',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderBottomWidth: 5.5,
-    borderBottomColor: '#007E33',
-    shadowColor: '#00E676',
-    shadowOpacity: 0.55,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  puckCompletedBlue: {
-    backgroundColor: '#00B0FF',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderBottomWidth: 5.5,
-    borderBottomColor: '#0277BD',
-    shadowColor: '#00B0FF',
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  puckOceanRock: {
-    backgroundColor: '#E0F2FE',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderBottomWidth: 5.5,
-    borderBottomColor: '#0284C7',
-    shadowColor: '#0284C7',
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  puckMilestoneRed: {
-    backgroundColor: '#FF1744',
-    borderWidth: 3.5,
-    borderColor: '#FFE082',
-    borderBottomWidth: 6,
-    borderBottomColor: '#B71C1C',
-    shadowColor: '#FF1744',
-    shadowOpacity: 0.55,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  puckSummitGold: {
-    backgroundColor: '#FFD600',
-    borderWidth: 3.5,
-    borderColor: '#FFFDE7',
-    borderBottomWidth: 6,
-    borderBottomColor: '#FF6F00',
-    shadowColor: '#FFD600',
-    shadowOpacity: 0.6,
-    shadowRadius: 12,
-    elevation: 7,
-  },
-  puckLockedSilver: {
-    backgroundColor: '#F0F9FF',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderBottomWidth: 5,
-    borderBottomColor: '#78909C',
-    shadowColor: '#37474F',
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  lockedNumberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  pedestalNumberTextOcean: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#0284C7',
-    textShadowColor: 'rgba(255, 255, 255, 0.8)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  pedestalNumberTextLocked: {
-    fontSize: 19,
-    fontWeight: '900',
-    color: '#0369A1',
-    textShadowColor: 'rgba(255, 255, 255, 0.8)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  pedestalLockSmallEmoji: {
-    fontSize: 11,
-    marginTop: 1,
-  },
-  levelLabelPillOcean: {
-    backgroundColor: '#E0F2FE',
-    borderColor: '#38BDF8',
-  },
-  levelLabelTextOcean: {
-    color: '#0284C7',
-  },
-  pedestalButtonActiveGlow: {
-    backgroundColor: 'rgba(0, 230, 118, 0.12)',
-    borderWidth: 2.5,
-    borderColor: 'rgba(255, 235, 59, 0.85)',
-    shadowColor: '#FFEB3B',
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  pedestalButtonPressed: {
-    transform: [{ scale: 0.90 }],
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
-  },
-  pedestalActiveCenterDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-  },
-  pedestalGlossBevel: {
-    position: 'absolute',
-    top: 4,
-    left: 12,
-    right: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.45)',
-  },
-
-  // Button Center Elements
-  pedestalCenterActive: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pedestalNumberText: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    textShadowColor: 'rgba(0, 0, 0, 0.25)',
-    textShadowOffset: { width: 0, height: 1.5 },
-    textShadowRadius: 2,
-  },
-  pedestalActiveSubIcon: {
-    fontSize: 14,
-    marginTop: -2,
-  },
-  pedestalCenterLocked: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pedestalThemeIcon: {
-    fontSize: 20,
+  hotspotPressed: {
+    transform: [{ scale: 0.92 }],
     opacity: 0.85,
   },
-  lockBadgeWrap: {
-    position: 'absolute',
-    bottom: -6,
-    right: -10,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingHorizontal: 2,
-    borderWidth: 1,
-    borderColor: '#B0BEC5',
-  },
-  pedestalLockEmoji: { fontSize: 11 },
-  pedestalCenterMilestone: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  // Star Rating Hanging Beneath Node
-  starHangerPill: {
+  platformStarRatingPill: {
     position: 'absolute',
     bottom: -14,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0288D1',
-    borderColor: '#E1F5FE',
-    borderWidth: 1.5,
-    borderRadius: 10,
-    paddingHorizontal: 4,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    paddingHorizontal: 5,
     paddingVertical: 1,
-    gap: 1,
-    zIndex: 5,
-  },
-  starHangerEmoji: { fontSize: 11 },
-  starLit: { opacity: 1 },
-  starDim: { opacity: 0.35 },
-
-  levelLabelPill: {
-    position: 'absolute',
-    bottom: -12,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    borderColor: '#BAE6FD',
-    borderWidth: 1.5,
     borderRadius: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    zIndex: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.32)',
+    gap: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 4,
   },
-  levelLabelPillActive: {
-    backgroundColor: '#00C853',
-    borderColor: '#B9F6CA',
+  starIconText: {
+    fontSize: 10,
+    lineHeight: 12,
+    textAlign: 'center',
   },
-  levelLabelPillMilestone: {
-    backgroundColor: '#D50000',
-    borderColor: '#FF8A80',
-  },
-  levelLabelPillSummit: {
-    backgroundColor: '#FF6F00',
-    borderColor: '#FFE082',
-  },
-  levelLabelText: {
-    color: '#0284C7',
+  starIconTextCompact: {
     fontSize: 8.5,
-    fontWeight: '900',
+    lineHeight: 10,
   },
-  levelLabelTextLight: {
-    color: '#FFFFFF',
+  starIconFilled: {
+    color: '#FFD700',
+    textShadowColor: 'rgba(255, 160, 0, 0.85)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-
-  // Topic Subtitle Badge
-  topicSubtitleBadge: {
+  starIconEmpty: {
+    color: '#94A3B8',
+    opacity: 0.9,
+  },
+  comingSoonWrap: {
     position: 'absolute',
-    bottom: -28,
-    backgroundColor: 'rgba(0, 36, 48, 0.78)',
-    borderRadius: 6,
+    left: -36,
+    right: -36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 14,
+  },
+  comingSoonPill: {
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
     paddingHorizontal: 6,
     paddingVertical: 1.5,
-    zIndex: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.42)',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 4,
   },
-  topicSubtitleText: {
-    color: '#E0F7FA',
-    fontSize: 8,
-    fontWeight: '800',
+  comingSoonText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '900',
     letterSpacing: 0.2,
+    textAlign: 'center',
+  },
+  comingSoonTextCompact: {
+    fontSize: 7.5,
   },
 
-  // Modals
+  // =========================================================================
+  // Easter Egg Modals
+  // =========================================================================
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
   modalCard: {
-    width: '100%',
-    maxWidth: 340,
+    width: '90%',
+    maxWidth: 360,
     backgroundColor: '#FFFFFF',
-    borderRadius: 28,
-    borderWidth: 3,
-    borderColor: '#FDE68A',
-    borderBottomWidth: 7,
-    borderBottomColor: '#F59E0B',
+    borderRadius: 24,
     padding: 20,
     alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#FFE082',
+    borderBottomWidth: 6,
+    borderBottomColor: '#FFB300',
     shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 10,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: '900',
-    color: '#B45309',
-    letterSpacing: 0.5,
-    textAlign: 'center',
-    marginBottom: 6,
+    color: '#0F172A',
+    marginBottom: 4,
   },
   modalMessage: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontSize: 13,
     color: '#475569',
     textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   modalRewardRow: {
     flexDirection: 'row',
     gap: 16,
-    marginBottom: 20,
+    marginBottom: 16,
   },
   modalRewardItem: {
     alignItems: 'center',
-    backgroundColor: '#FFFBEB',
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#FDE68A',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    gap: 2,
   },
   modalRewardVal: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '900',
-    color: '#B45309',
-    marginTop: 2,
+    color: '#0F172A',
   },
   luckySpinWheelGraphic: {
     width: 90,
     height: 90,
     borderRadius: 45,
-    backgroundColor: '#FFF8E1',
-    borderColor: '#FFC107',
+    backgroundColor: '#FEF08A',
     borderWidth: 4,
+    borderColor: '#F59E0B',
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 12,
+    marginVertical: 10,
   },
   modalClaimBtn: {
-    width: '100%',
-    backgroundColor: '#FF6D00',
-    borderColor: '#FFD180',
+    backgroundColor: '#FF2A85',
+    paddingVertical: 10,
+    paddingHorizontal: 26,
+    borderRadius: 18,
     borderWidth: 2,
-    borderBottomWidth: 4.5,
-    borderBottomColor: '#DD2C00',
-    borderRadius: 20,
-    paddingVertical: 12,
-    alignItems: 'center',
-    shadowColor: '#DD2C00',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 4,
+    borderColor: '#FFFFFF',
+    borderBottomWidth: 4,
+    borderBottomColor: '#C2185B',
   },
   modalClaimBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 0.5,
   },
 });

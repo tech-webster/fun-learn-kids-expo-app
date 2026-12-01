@@ -8,7 +8,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { Dimensions, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   Easing,
@@ -59,7 +59,7 @@ function FloatingCloud({ cloud }: { cloud: CloudConfig }) {
         true,
       ),
     );
-  }, [cloud]);
+  }, [cloud, driftX]);
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: driftX.value }, { scale: cloud.scale }],
@@ -154,15 +154,14 @@ function DistantSailboat() {
 }
 
 export function MagicalSkyBackground({ isDark = false }: MagicalSkyBackgroundProps) {
-  // Tropical Ocean & Sky Palette
-  // Sunny daytime: deep cerulean top -> brilliant azure -> tropical turquoise ocean
-  // Dark mode: mystical deep indigo ocean with bioluminescent cyan tones
+  // Tropical Ocean & Sky Palette matching tropical_island_map.jpg edges:
+  // Top sky (#2EA5EC) -> Bottom ocean (#1889C5) for zero seam
   const gradientColors = isDark
     ? (['#061124', '#091A36', '#0E2952', '#143C74', '#1A4D94'] as const)
-    : (['#0277BD', '#0288D1', '#2196F3', '#2BA1EB', '#2BA1EB'] as const);
+    : (['#249CE8', '#2EA5EC', '#2EA5EC', '#1889C5'] as const);
   const gradientLocations = isDark
     ? ([0, 0.25, 0.5, 0.75, 1.0] as const)
-    : ([0, 0.12, 0.22, 0.32, 1.0] as const);
+    : ([0, 0.16, 0.58, 1.0] as const);
 
   return (
     <View style={styles.fullScreen} pointerEvents="none">
@@ -252,24 +251,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 
-  // Tropical Sun
+  // Tropical Sun positioned gently in open upper sky
   sunWrap: {
     position: 'absolute',
-    top: 36,
-    alignSelf: 'center',
+    top: 22,
+    right: 26,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1,
+    opacity: 0.85,
   },
   sunRays: {
     position: 'absolute',
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: 'rgba(255, 235, 59, 0.22)',
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: 'rgba(255, 249, 196, 0.28)',
   },
   sunEmoji: {
-    fontSize: 44,
+    fontSize: 38,
   },
   moonWrap: {
     position: 'absolute',

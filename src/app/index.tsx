@@ -16,7 +16,6 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -54,7 +53,6 @@ import {
 } from "@/utils/audio";
 import { isIntroActive, subscribeIntroState } from "@/utils/introState";
 import { isSplashActive, subscribeSplashState } from "@/utils/splashState";
-import { notifyScrollActivity } from "@/utils/scrollState";
 import {
   createDefaultSettings,
   loadAppState,
@@ -64,6 +62,7 @@ import {
   touchDailyStreak,
   updateSettings,
 } from "@/utils/storage";
+import { useAppBrightness } from "@/utils/brightnessState";
 import { useAppTheme } from "@/utils/themeState";
 
 type CategoryFilter = "all" | LearningCategory;
@@ -144,6 +143,10 @@ export default function HomeScreen() {
     theme: appTheme,
     setAppTheme: updateAppTheme,
   } = useAppTheme();
+  const {
+    brightness: appBrightness,
+    setAppBrightness: updateAppBrightness,
+  } = useAppBrightness();
   const [levelProgress, setLevelProgress] = useState<
     Record<string, LevelProgress>
   >({});
@@ -168,16 +171,32 @@ export default function HomeScreen() {
   // Mascot state
   const [mascotMood, setMascotMood] = useState<MascotExpression>("happy");
 
-  // Track if home welcome has played on open
-  const hasPlayedWelcomeRef = useRef(false);
+  // Track if home welcome has been attempted/started on open
+  const hasAutoTriggeredWelcomeRef = useRef(false);
+  const hasWelcomeVoiceStartedRef = useRef(false);
+  const lastWelcomeTriggerTimeRef = useRef(0);
 
-  const triggerHomeWelcome = useCallback(() => {
-    if (hasPlayedWelcomeRef.current) return;
-    hasPlayedWelcomeRef.current = true;
+  const triggerHomeWelcome = useCallback((fromGesture = false) => {
+    if (hasWelcomeVoiceStartedRef.current) return;
+    if (!fromGesture && hasAutoTriggeredWelcomeRef.current) return;
+    if (!fromGesture) {
+      hasAutoTriggeredWelcomeRef.current = true;
+    }
+    lastWelcomeTriggerTimeRef.current = Date.now();
     unlockAudioContext();
     startBackgroundMusic();
     setMascotMood("cheering");
-    void playWelcomeAdventureGreeting();
+    if (Platform.OS !== "web") {
+      hasWelcomeVoiceStartedRef.current = true;
+    }
+    void playWelcomeAdventureGreeting({
+      onStart: () => {
+        hasWelcomeVoiceStartedRef.current = true;
+      },
+      onError: () => {
+        lastWelcomeTriggerTimeRef.current = 0;
+      },
+    });
   }, []);
 
   /* -------------------------------------------------------------------------- */
@@ -225,7 +244,7 @@ export default function HomeScreen() {
 
     const startHomeExperience = () => {
       if (isSplashActive() || isIntroActive()) return;
-      triggerHomeWelcome();
+      triggerHomeWelcome(false);
     };
 
     // When splash screen finishes, launch into Home Screen and start background music!
@@ -242,26 +261,19 @@ export default function HomeScreen() {
       }
     });
 
-    // If splash is already finished on mount
+    // If splash & intro are already finished on mount
     if (!isSplashActive() && !isIntroActive()) {
       startHomeExperience();
     }
 
-    // Attach one-time global user-gesture listeners on web to guarantee immediate playback
-    // on the very first touch/click by the child on the home page if browser autoplay policy blocked mount attempt
+    // Attach global user-gesture fallback listeners on web so that if pre-gesture autoplay
+    // blocked the initial Home welcome, the very first interaction on the Home page plays it.
+    // Do NOT use { once: true } so touches during splash/intro do not prematurely remove them.
     if (
       Platform.OS === "web" &&
       typeof window !== "undefined" &&
       typeof window.addEventListener === "function"
     ) {
-      const onFirstTouch = () => {
-        unlockAudioContext();
-        startBackgroundMusic();
-        if (!isSplashActive() && !isIntroActive()) {
-          triggerHomeWelcome();
-          cleanupListeners();
-        }
-      };
       const cleanupListeners = () => {
         if (
           typeof window !== "undefined" &&
@@ -273,22 +285,23 @@ export default function HomeScreen() {
           window.removeEventListener("keydown", onFirstTouch);
         }
       };
-      window.addEventListener("pointerdown", onFirstTouch, {
-        once: true,
-        passive: true,
-      });
-      window.addEventListener("touchstart", onFirstTouch, {
-        once: true,
-        passive: true,
-      });
-      window.addEventListener("click", onFirstTouch, {
-        once: true,
-        passive: true,
-      });
-      window.addEventListener("keydown", onFirstTouch, {
-        once: true,
-        passive: true,
-      });
+      const onFirstTouch = () => {
+        if (isSplashActive() || isIntroActive()) {
+          return;
+        }
+        unlockAudioContext();
+        startBackgroundMusic();
+        const triggeredJustNow =
+          Date.now() - lastWelcomeTriggerTimeRef.current < 350;
+        if (!hasWelcomeVoiceStartedRef.current && !triggeredJustNow) {
+          triggerHomeWelcome(true);
+        }
+        cleanupListeners();
+      };
+      window.addEventListener("pointerdown", onFirstTouch, { passive: true });
+      window.addEventListener("touchstart", onFirstTouch, { passive: true });
+      window.addEventListener("click", onFirstTouch, { passive: true });
+      window.addEventListener("keydown", onFirstTouch, { passive: true });
 
       return () => {
         unsubscribeSplash();
@@ -310,17 +323,13 @@ export default function HomeScreen() {
     // Stop any home page greeting speech before entering game level
     void stopSpeaking();
 
-    // Launch scope: Only Level 1 is playable for now; Level 2+ are Coming Soon
-    const isLevel1 =
-      level.id === "level-1" ||
-      level.order === 1 ||
-      level.levelNumber === 1;
+    const currentLvl = level.order || level.levelNumber || 1;
+    const isLevel1 = level.id === "level-1" || currentLvl === 1;
 
     if (!isLevel1) {
       void playSound("tap");
-      const currentLvl = level.order || level.levelNumber || 2;
       void speak(
-        `Level ${currentLvl} is coming soon in the next update! Play Level 1 now!`,
+        `Level ${currentLvl} is coming soon! Play Level 1 now!`,
         { interrupt: true },
       );
       return;
@@ -341,7 +350,7 @@ export default function HomeScreen() {
     setLastStars(stars);
     setLastScore(score);
 
-    // Launch scope: Only Level 1 is playable for now; remaining levels remain locked & Coming Soon
+    // Launch scope: Only Level 1 is playable for now; remaining levels are Coming Soon
     const completion = await recordLevelResult({
       levelId: level.id,
       stars,
@@ -351,20 +360,15 @@ export default function HomeScreen() {
       nextLevelId: undefined,
     });
 
-    // Update local state without unlocking Level 2
-    setLevelProgress(
-      completion.progress
-        ? {
-            ...levelProgress,
-            [level.id]: completion.progress,
-          }
-        : levelProgress,
-    );
+    // Sync local progress without unlocking Level 2
+    const updatedState = await loadAppState();
+    setLevelProgress(updatedState.profile.levelProgress);
 
     if (profile) {
       setProfile({
         ...profile,
         totalStars: completion.totalStars,
+        levelProgress: updatedState.profile.levelProgress,
       });
     }
 
@@ -377,7 +381,7 @@ export default function HomeScreen() {
 
   const handleNextLevel = () => {
     setCelebrationVisible(false);
-    // Only Level 1 is playable in this release; Level 2 is Coming Soon
+    // Only Level 1 is playable in this release; Levels 2-10 are Coming Soon
   };
 
   const handleReplayLevel = () => {
@@ -439,6 +443,11 @@ export default function HomeScreen() {
     void playSound("tap");
     setSettings((prev) => ({ ...prev, theme: nextTheme }));
     void updateAppTheme(nextTheme);
+  };
+
+  const handleChangeBrightness = (nextBrightness: number) => {
+    setSettings((prev) => ({ ...prev, brightness: nextBrightness }));
+    void updateAppBrightness(nextBrightness);
   };
 
   /* -------------------------------------------------------------------------- */
@@ -511,14 +520,61 @@ export default function HomeScreen() {
   /* -------------------------------------------------------------------------- */
   const heroHeader = (
     <View style={styles.heroSection}>
-      {/* Mascot Card */}
+      {/* Unified Top Bar inside the single scrolling island page */}
+      <Header
+        title="FunLearn Kids"
+        starCount={profile.totalStars}
+        musicEnabled={settings.musicEnabled}
+        soundEnabled={settings.soundEnabled}
+        vibrationEnabled={settings.hapticsEnabled ?? true}
+        theme={appTheme}
+        brightness={appBrightness}
+        onToggleTheme={handleToggleTheme}
+        onChangeBrightness={handleChangeBrightness}
+        onToggleMusic={handleToggleMusic}
+        onToggleSound={handleToggleSound}
+        onToggleVibration={handleToggleVibration}
+        onParentGate={() => setSettingsOpen(true)}
+        onPressLogo={() => {
+          setMascotMood("cheering");
+          unlockAudioContext();
+          void playWelcomeAdventureGreeting();
+        }}
+        categories={CATEGORY_TABS}
+        selectedCategory={selectedCategory}
+        onSelectCategory={(catId) => {
+          setSelectedCategory(catId as CategoryFilter);
+          void playSound("pop");
+          const catSpeech: Record<string, string> = {
+            all: "All 10 Learning Levels!",
+            alphabet: "Alphabet Levels! Learn letters A to Z!",
+            vocabulary: "Words and Vocabulary! Discover new words!",
+            numbers: "Numbers Fun! Count and learn numbers!",
+            rhymes: "Sing-Along Rhymes! Enjoy musical rhymes!",
+            "body-parts": "My Body! Learn about body parts!",
+          };
+          if (catSpeech[catId]) {
+            void speak(catSpeech[catId], {
+              interrupt: true,
+              language: "en-IN",
+            });
+          }
+        }}
+      />
+
+      {/* Compact Translucent Sky Ribbon with Sparky Mascot & Quick Stats */}
       <View style={[styles.mascotCard, isDark && styles.mascotCardDark]}>
         <View style={styles.mascotWrap}>
           <View style={styles.mascotRainbowGlow} />
-          <View style={styles.mascotRingBackdrop} />
+          <View
+            style={[
+              styles.mascotRingBackdrop,
+              isDark && styles.mascotRingBackdropDark,
+            ]}
+          />
           <Mascot
             expression={mascotMood}
-            size={92}
+            size={56}
             onTap={() => {
               setMascotMood("cheering");
               void playWelcomeAdventureGreeting();
@@ -527,36 +583,41 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.mascotTextColumn}>
-          <View style={styles.mascotHeaderBadge}>
-            <Text style={styles.mascotHeaderBadgeText}>🌟 SPARKY STAR</Text>
+          <View style={styles.mascotTopRow}>
+            <View style={styles.mascotHeadlineWrap}>
+              <Text
+                style={[styles.mascotGreeting, isDark && styles.mascotGreetingDark]}
+                numberOfLines={1}
+              >
+                Let&apos;s Play &amp; Learn! ✨
+              </Text>
+              <Text
+                style={[styles.mascotSub, isDark && styles.mascotSubDark]}
+                numberOfLines={1}
+              >
+                Tap Level 1 below to start!
+              </Text>
+            </View>
+
+            {/* Interactive Welcome Audio Button */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.welcomeVoiceBtn,
+                pressed && styles.btnPressed,
+              ]}
+              onPress={() => {
+                setMascotMood("cheering");
+                void playWelcomeAdventureGreeting();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Hear Sparky speak"
+            >
+              <Text style={styles.welcomeVoiceIcon}>🔊</Text>
+              <Text style={styles.welcomeVoiceText}>Hear Sparky</Text>
+            </Pressable>
           </View>
-          <Text
-            style={[styles.mascotGreeting, isDark && styles.mascotGreetingDark]}
-          >
-            Let's Play & Learn! 🌈✨
-          </Text>
-          <Text style={[styles.mascotSub, isDark && styles.mascotSubDark]}>
-            Tap any level below to start your journey!
-          </Text>
 
-          {/* Interactive Welcome Audio Button */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.welcomeVoiceBtn,
-              pressed && styles.btnPressed,
-            ]}
-            onPress={() => {
-              setMascotMood("cheering");
-              void playWelcomeAdventureGreeting();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Hear Sparky speak"
-          >
-            <Text style={styles.welcomeVoiceIcon}>🔊</Text>
-            <Text style={styles.welcomeVoiceText}>Hear Sparky! ⭐</Text>
-          </Pressable>
-
-          {/* Quick Stats in Hero: 3 Chunky 3D Badges */}
+          {/* Compact Inline Stats Pills */}
           <View style={styles.miniStatsRow}>
             <View
               style={[
@@ -565,8 +626,15 @@ export default function HomeScreen() {
                 isDark && styles.miniStatDark,
               ]}
             >
-              <Text style={styles.miniStatVal}>⭐ {profile.totalStars}</Text>
-              <Text style={[styles.miniStatLbl, { color: "#E65100" }]}>
+              <Text style={[styles.miniStatVal, isDark && styles.miniStatValDark]}>
+                ⭐ {profile.totalStars}
+              </Text>
+              <Text
+                style={[
+                  styles.miniStatLbl,
+                  { color: isDark ? "#FFD54F" : "#E65100" },
+                ]}
+              >
                 Stars
               </Text>
             </View>
@@ -577,8 +645,15 @@ export default function HomeScreen() {
                 isDark && styles.miniStatDark,
               ]}
             >
-              <Text style={styles.miniStatVal}>🏆 {totalCompletedLevels}</Text>
-              <Text style={[styles.miniStatLbl, { color: "#1B5E20" }]}>
+              <Text style={[styles.miniStatVal, isDark && styles.miniStatValDark]}>
+                🏆 {totalCompletedLevels}
+              </Text>
+              <Text
+                style={[
+                  styles.miniStatLbl,
+                  { color: isDark ? "#81C784" : "#1B5E20" },
+                ]}
+              >
                 Done
               </Text>
             </View>
@@ -589,138 +664,33 @@ export default function HomeScreen() {
                 isDark && styles.miniStatDark,
               ]}
             >
-              <Text style={styles.miniStatVal}>🎯 {GAME_LEVELS.length}</Text>
-              <Text style={[styles.miniStatLbl, { color: "#01579B" }]}>
-                Total
+              <Text style={[styles.miniStatVal, isDark && styles.miniStatValDark]}>
+                🎯 {GAME_LEVELS.length}
+              </Text>
+              <Text
+                style={[
+                  styles.miniStatLbl,
+                  { color: isDark ? "#64B5F6" : "#01579B" },
+                ]}
+              >
+                Levels
               </Text>
             </View>
           </View>
         </View>
       </View>
-
-      {/* Category selector pills */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.categoryScroll}
-        onScroll={notifyScrollActivity}
-        scrollEventThrottle={16}
-        onScrollBeginDrag={notifyScrollActivity}
-        onScrollEndDrag={notifyScrollActivity}
-        onMomentumScrollBegin={notifyScrollActivity}
-        onMomentumScrollEnd={notifyScrollActivity}
-      >
-        {CATEGORY_TABS.map((cat) => {
-          const isActive = selectedCategory === cat.id;
-          return (
-            <Pressable
-              key={cat.id}
-              onPress={() => {
-                setSelectedCategory(cat.id);
-                void playSound("pop");
-                const catSpeech: Record<string, string> = {
-                  all: "All 10 Learning Levels!",
-                  alphabet: "Alphabet Levels! Learn letters A to Z!",
-                  vocabulary: "Words and Vocabulary! Discover new words!",
-                  numbers: "Numbers Fun! Count and learn numbers!",
-                  rhymes: "Sing-Along Rhymes! Enjoy musical rhymes!",
-                  "body-parts": "My Body! Learn about body parts!",
-                };
-                if (catSpeech[cat.id]) {
-                  void speak(catSpeech[cat.id], {
-                    interrupt: true,
-                    language: "en-IN",
-                  });
-                }
-              }}
-              style={({ pressed }) => [
-                styles.catPill,
-                {
-                  backgroundColor: isActive
-                    ? cat.color
-                    : isDark
-                      ? "#221B3E"
-                      : cat.lightBg,
-                  borderColor: isActive
-                    ? "#FFFFFF"
-                    : isDark
-                      ? "#3C3063"
-                      : cat.borderColor,
-                  borderBottomColor: isActive
-                    ? cat.shadowColor
-                    : isDark
-                      ? "#16122C"
-                      : cat.borderColor,
-                },
-                pressed && styles.btnPressed,
-              ]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-            >
-              <View
-                style={[
-                  styles.catIconWrap,
-                  {
-                    backgroundColor: isActive
-                      ? "rgba(255,255,255,0.28)"
-                      : isDark
-                        ? "#2D2354"
-                        : "#FFFFFF",
-                  },
-                ]}
-              >
-                <Text style={styles.catIcon}>{cat.icon}</Text>
-              </View>
-              <Text
-                style={[
-                  styles.catLabel,
-                  {
-                    color: isActive
-                      ? "#FFFFFF"
-                      : isDark
-                        ? "#DDD7F5"
-                        : cat.shadowColor,
-                  },
-                ]}
-              >
-                {cat.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
     </View>
   );
 
   return (
     <SafeAreaView
       style={[styles.container, isDark && styles.containerDark]}
-      edges={["top", "left", "right"]}
+      edges={["left", "right"]}
     >
-      {/* Beautiful Sky-Themed Design with Moon, Moving Twinkling Stars & Dreamy Soft Blur */}
+      {/* Continuous Sky & Ocean Background flowing seamlessly under status bar */}
       <MagicalSkyBackground isDark={isDark} />
 
-      {/* Persistent cheerful Top Bar */}
-      <Header
-        title="FunLearn Kids"
-        starCount={profile.totalStars}
-        musicEnabled={settings.musicEnabled}
-        soundEnabled={settings.soundEnabled}
-        vibrationEnabled={settings.hapticsEnabled ?? true}
-        theme={appTheme}
-        onToggleTheme={handleToggleTheme}
-        onToggleMusic={handleToggleMusic}
-        onToggleSound={handleToggleSound}
-        onToggleVibration={handleToggleVibration}
-        onParentGate={() => setSettingsOpen(true)}
-        onPressLogo={() => {
-          setMascotMood("cheering");
-          unlockAudioContext();
-          void playWelcomeAdventureGreeting();
-        }}
-      />
-
-      {/* Interactive Level Map with winding trail */}
+      {/* Unified Single-Page Adventure World (Header + Sparky Ribbon + Island Map) */}
       <LevelMap
         levels={displayedLevels}
         progress={levelProgress}
@@ -786,7 +756,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#2BA1EB", // Island horizon sky (seamless transition)
+    backgroundColor: "#2EA5EC", // Matches tropical_island_map.jpg top sky edge seamlessly
   },
   center: {
     flex: 1,
@@ -808,249 +778,108 @@ const styles = StyleSheet.create({
   heroSection: {
     width: "100%",
     alignItems: "center",
-    paddingTop: 6,
+    paddingTop: 0,
     paddingBottom: 0,
-    gap: 8,
-  },
-  greetingRow: {
-    width: "92%",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  childPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#F2D7B3",
-    shadowColor: "#4A3421",
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1.5 },
-    elevation: 2,
-  },
-  childAvatar: {
-    fontSize: 16,
-  },
-  childName: {
-    fontSize: 13,
-    fontWeight: "900",
-    color: "#4A3421",
-    maxWidth: 120,
-  },
-  streakPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "#FFF2D9",
-    borderColor: "#FFA726",
-    borderWidth: 1.5,
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  streakFire: {
-    fontSize: 14,
-  },
-  streakText: {
-    fontSize: 12.5,
-    fontWeight: "900",
-    color: "#E65100",
+    gap: 6,
   },
 
-  // Welcome Island Banner - Balanced 92% width
-  welcomeBanner: {
-    width: "92%",
-    maxWidth: 680,
+  // Compact Translucent Sparky Sky Ribbon - Blends smoothly with sky & island
+  mascotCard: {
+    width: "94%",
+    maxWidth: 960,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FF2A85",
+    backgroundColor: "rgba(255, 255, 255, 0.78)",
     borderRadius: 22,
-    borderWidth: 2.5,
-    borderColor: "#FF80AB",
-    borderBottomWidth: 4.5,
-    borderBottomColor: "#C2185B",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 10,
-    shadowColor: "#C2185B",
-    shadowOpacity: 0.32,
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.92)",
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    shadowColor: "#0369A1",
+    shadowOpacity: 0.16,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
-  },
-  welcomeBannerIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255,255,255,0.32)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.7)",
-  },
-  welcomeBannerEmoji: {
-    fontSize: 20,
-  },
-  welcomeBannerTextWrap: {
-    flex: 1,
-    gap: 1.5,
-  },
-  welcomeTagRow: {
-    backgroundColor: "rgba(255,255,255,0.32)",
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.6)",
-  },
-  welcomeTagText: {
-    fontSize: 8.5,
-    fontWeight: "900",
-    color: "#FFFFFF",
-    letterSpacing: 0.6,
-  },
-  welcomeBannerTitle: {
-    fontSize: 14,
-    fontWeight: "900",
-    color: "#FFFFFF",
-    textShadowColor: "rgba(0,0,0,0.25)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  welcomeBannerSub: {
-    fontSize: 10.5,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.95)",
-  },
-  welcomeBannerBadge: {
-    backgroundColor: "#FFD600",
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "#FFFFFF",
-    borderBottomWidth: 3.5,
-    borderBottomColor: "#FF9100",
-    shadowColor: "#FF9100",
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
     elevation: 4,
   },
-  welcomeBannerBadgeIcon: {
-    fontSize: 15,
-  },
-
-  // Mascot Explorer Card - Balanced 92% width
-  mascotCard: {
-    width: "92%",
-    maxWidth: 680,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.95)",
-    borderRadius: 24,
-    borderWidth: 2.5,
-    borderColor: "#FFE082",
-    borderBottomWidth: 5,
-    borderBottomColor: "#FFB300",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    shadowColor: "#FF8F00",
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
-  },
   mascotWrap: {
-    width: 98,
-    height: 98,
+    width: 62,
+    height: 62,
     alignItems: "center",
     justifyContent: "center",
   },
   mascotRainbowGlow: {
     position: "absolute",
-    width: 92,
-    height: 92,
-    borderRadius: 46,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: "#FF6EC7",
-    opacity: 0.22,
+    opacity: 0.18,
   },
   mascotRingBackdrop: {
     position: "absolute",
-    width: 86,
-    height: 86,
-    borderRadius: 43,
-    backgroundColor: "#FFF8E1",
-    borderWidth: 2.5,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(255, 248, 225, 0.9)",
+    borderWidth: 2,
     borderColor: "#FF4081",
     borderStyle: "dashed",
   },
+  mascotRingBackdropDark: {
+    backgroundColor: "rgba(38, 29, 71, 0.9)",
+    borderColor: "#B388FF",
+  },
   mascotTextColumn: {
     flex: 1,
-    paddingLeft: 6,
-    gap: 2,
+    paddingLeft: 8,
+    gap: 5,
   },
-  mascotHeaderBadge: {
-    backgroundColor: "#F3E5F5",
-    borderRadius: 8,
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-    alignSelf: "flex-start",
-    borderWidth: 1.2,
-    borderColor: "#BA68C8",
+  mascotTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
-  mascotHeaderBadgeText: {
-    fontSize: 8.5,
-    fontWeight: "900",
-    color: "#6A1B9A",
-    letterSpacing: 0.5,
+  mascotHeadlineWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   mascotGreeting: {
-    fontSize: 15.5,
+    fontSize: 14.5,
     fontWeight: "900",
-    color: "#4A148C",
+    color: "#311B92",
   },
   mascotSub: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: "700",
-    color: "#5D4037",
-    lineHeight: 14.5,
+    color: "#475569",
+    lineHeight: 13.5,
   },
   welcomeVoiceBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
+    gap: 4,
     backgroundColor: "#E040FB",
-    borderColor: "#F8BBD0",
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
+    borderColor: "rgba(255, 255, 255, 0.9)",
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderBottomColor: "#8E24AA",
     borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginTop: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     shadowColor: "#8E24AA",
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 3,
   },
   welcomeVoiceIcon: {
-    fontSize: 12,
+    fontSize: 11.5,
   },
   welcomeVoiceText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: "900",
     color: "#FFFFFF",
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   btnPressed: {
     opacity: 0.82,
@@ -1059,112 +888,64 @@ const styles = StyleSheet.create({
   miniStatsRow: {
     flexDirection: "row",
     gap: 6,
-    marginTop: 4,
+    alignItems: "center",
+    flexWrap: "wrap",
   },
   miniStat: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 3.5,
-    alignItems: "center",
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    minWidth: 48,
+    borderWidth: 1.2,
   },
   miniStatStars: {
-    backgroundColor: "#FFF8E1",
+    backgroundColor: "rgba(255, 248, 225, 0.92)",
     borderColor: "#FFE082",
-    borderBottomColor: "#FFA000",
   },
   miniStatDone: {
-    backgroundColor: "#E8F5E9",
+    backgroundColor: "rgba(232, 245, 233, 0.92)",
     borderColor: "#A5D6A7",
-    borderBottomColor: "#43A047",
   },
   miniStatTotal: {
-    backgroundColor: "#E1F5FE",
+    backgroundColor: "rgba(225, 245, 254, 0.92)",
     borderColor: "#81D4FA",
-    borderBottomColor: "#0288D1",
   },
   miniStatVal: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "900",
-    color: "#212121",
+    color: "#1E293B",
+    lineHeight: 14,
   },
   miniStatLbl: {
-    fontSize: 8.5,
-    fontWeight: "900",
-    letterSpacing: 0.3,
-  },
-
-  // Category Filter Scroll - Balanced & Clean
-  categoryScroll: {
-    paddingHorizontal: 8,
-    paddingTop: 4,
-    paddingBottom: 2,
-    gap: 7,
-  },
-  catPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
-    borderRadius: 20,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    shadowColor: "#000",
-    shadowOpacity: 0.14,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  catIconWrap: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  catIcon: {
-    fontSize: 12.5,
-  },
-  catLabel: {
-    fontSize: 12,
-    fontWeight: "900",
+    fontSize: 9.5,
+    fontWeight: "800",
     letterSpacing: 0.2,
-  },
-  catLabelActive: {
-    color: "#FFFFFF",
+    lineHeight: 13,
   },
 
   // Dark Mode Overrides
   containerDark: {
-    backgroundColor: "#061838",
-  },
-  welcomeBannerDark: {
-    backgroundColor: "#1E1538",
-    borderColor: "#48357A",
-    borderBottomColor: "#170E30",
-    shadowColor: "#000000",
-  },
-  welcomeBannerTitleDark: {
-    color: "#FFFFFF",
+    backgroundColor: "#061124",
   },
   mascotCardDark: {
-    backgroundColor: "#1A1434",
-    borderColor: "#48357A",
-    borderBottomColor: "#170E30",
+    backgroundColor: "rgba(18, 24, 58, 0.72)",
+    borderColor: "rgba(124, 77, 255, 0.45)",
     shadowColor: "#000000",
   },
   mascotGreetingDark: {
-    color: "#E9E4FC",
+    color: "#F3E8FF",
   },
   mascotSubDark: {
-    color: "#B6ACDF",
+    color: "#CBD5E1",
   },
   miniStatDark: {
-    backgroundColor: "#261D47",
-    borderColor: "#3E316B",
-    borderBottomColor: "#1A1336",
+    backgroundColor: "rgba(32, 26, 68, 0.85)",
+    borderColor: "rgba(124, 77, 255, 0.38)",
+  },
+  miniStatValDark: {
+    color: "#F8FAFC",
   },
 });

@@ -50,8 +50,9 @@ export type WelcomeIntroScreenProps = {
 
 export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) {
   const insets = useSafeAreaInsets();
-  // Mobile phone optimized layout for all devices
-  const isPC = false;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Responsive layout: widescreen stage for desktop/tablet, touch-friendly scroll for mobile
+  const isPC = windowWidth >= 768 && windowWidth > windowHeight;
 
   // Bouncing and pulsing animations for the Play button
   const pulseScale = useSharedValue(1);
@@ -63,6 +64,8 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
   const cloud2X = useSharedValue(20);
   const mascotBob = useSharedValue(0);
   const balloonFloat = useSharedValue(0);
+  const isTransitioningRef = useRef(false);
+  const voiceStartedRef = useRef(false);
 
   useEffect(() => {
     // Gentle breathing / pulse on Play button
@@ -132,86 +135,94 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
     );
   }, [balloonFloat, cloud1X, cloud2X, glowOpacity, mascotBob, pulseScale, sparkleRotate]);
 
-  // When the intro screen opens (and splash finishes), play the full welcome sound sequence:
-  // background music → sparkling fanfare → pop/chime accents → spoken greeting
+  // Play the welcome voice immediately as soon as the splash screen completes,
+  // with a Web user-gesture fallback if the browser blocks pre-gesture autoplay.
   useEffect(() => {
-    let played = false;
-    const startAudio = () => {
-      if (played) return;
-      played = true;
+    let initialAttempted = false;
+    let bgmTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const startAudio = (fromGesture = false) => {
+      if (isTransitioningRef.current || voiceStartedRef.current) return;
+      if (!fromGesture && initialAttempted) return;
+      if (!fromGesture) {
+        initialAttempted = true;
+      }
+
       unlockAudioContext();
-      startBackgroundMusic();
-      void playIntroPageWelcome();
+      if (Platform.OS !== 'web') {
+        voiceStartedRef.current = true;
+      }
+      void playIntroPageWelcome({
+        onStart: () => {
+          voiceStartedRef.current = true;
+        },
+      });
+
+      if (!bgmTimer) {
+        bgmTimer = setTimeout(() => {
+          bgmTimer = null;
+          if (!isTransitioningRef.current) {
+            startBackgroundMusic();
+          }
+        }, 80);
+      }
     };
 
     let unsubSplash: (() => void) | null = null;
     if (isSplashActive()) {
       unsubSplash = subscribeSplashState((active) => {
         if (!active) {
-          startAudio();
+          startAudio(false);
         }
       });
     } else {
-      startAudio();
+      startAudio(false);
     }
 
-    // On Web, browsers block audio until the user interacts.
-    // Attach one-shot gesture listeners so the welcome plays on the very first tap/click.
+    // On Web, unlock AudioContext on first pointer touch, and if pre-gesture speech
+    // was blocked by browser autoplay policy, trigger intro speech on first click/key
+    // outside interactive play/card buttons.
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      const onFirstGesture = () => {
-        startAudio();
-        cleanupListeners();
-      };
       const cleanupListeners = () => {
         if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-          window.removeEventListener('pointerdown', onFirstGesture);
-          window.removeEventListener('touchstart', onFirstGesture);
+          window.removeEventListener('pointerdown', onUnlockTouch);
+          window.removeEventListener('touchstart', onUnlockTouch);
           window.removeEventListener('click', onFirstGesture);
           window.removeEventListener('keydown', onFirstGesture);
         }
       };
-      window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
-      window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true });
-      window.addEventListener('click', onFirstGesture, { once: true, passive: true });
-      window.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
+      const onUnlockTouch = () => {
+        unlockAudioContext();
+      };
+      const onFirstGesture = (event?: Event) => {
+        unlockAudioContext();
+        if (isSplashActive()) {
+          return;
+        }
+        const isTapToPlayTarget =
+          typeof Element !== 'undefined' &&
+          event?.target instanceof Element &&
+          Boolean(event.target.closest('[data-testid="tap-to-play-button"]'));
+        if (!voiceStartedRef.current && !isTransitioningRef.current && !isTapToPlayTarget) {
+          startAudio(true);
+        }
+        cleanupListeners();
+      };
+      window.addEventListener('pointerdown', onUnlockTouch, { passive: true });
+      window.addEventListener('touchstart', onUnlockTouch, { passive: true });
+      window.addEventListener('click', onFirstGesture, { passive: true });
+      window.addEventListener('keydown', onFirstGesture, { passive: true });
 
       return () => {
         if (unsubSplash) unsubSplash();
+        if (bgmTimer) clearTimeout(bgmTimer);
         cleanupListeners();
       };
     }
 
     return () => {
       if (unsubSplash) unsubSplash();
-    };
-  }, []);
-
-  // Staggered sparkle pops as the 4 feature cards settle into view
-  useEffect(() => {
-    let timers: any[] = [];
-    const triggerCardPops = () => {
-      timers = [
-        setTimeout(() => { void playSound('pop'); }, 400),
-        setTimeout(() => { void playSound('chime'); }, 800),
-        setTimeout(() => { void playSound('pop'); }, 1200),
-        setTimeout(() => { void playSound('chime'); }, 1600),
-      ];
-    };
-
-    let unsubSplash: (() => void) | null = null;
-    if (isSplashActive()) {
-      unsubSplash = subscribeSplashState((active) => {
-        if (!active) {
-          triggerCardPops();
-        }
-      });
-    } else {
-      triggerCardPops();
-    }
-
-    return () => {
-      if (unsubSplash) unsubSplash();
-      timers.forEach(clearTimeout);
+      if (bgmTimer) clearTimeout(bgmTimer);
     };
   }, []);
 
@@ -243,12 +254,11 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
     transform: [{ translateY: balloonFloat.value }],
   }));
 
-  const isTransitioningRef = useRef(false);
-
   // The game opens ONLY after the user taps the 'Tap to Play' button
   const handlePlayPress = () => {
     if (isTransitioningRef.current) return;
     isTransitioningRef.current = true;
+    voiceStartedRef.current = true;
 
     unlockAudioContext();
     startBackgroundMusic();
@@ -262,17 +272,32 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
     }
   };
 
-  // Speaks the card title with pleasant sound feedback (does NOT open the game)
+  // Speaks the card title immediately with pleasant sound feedback (does NOT open the game)
   const handleCardTap = (cardTitle: string) => {
+    voiceStartedRef.current = true;
     unlockAudioContext();
     triggerVibration('selection');
-    void playSound('pop');
     void speak(cardTitle, {
       interrupt: true,
-      rate: 0.95,
+      rate: 0.98,
       pitch: 1.1,
       language: 'en-IN',
     });
+    void playSound('pop');
+  };
+
+  // Speaks cheerful greeting immediately when tapping the hero card
+  const handleMascotTap = () => {
+    voiceStartedRef.current = true;
+    unlockAudioContext();
+    triggerVibration('selection');
+    void speak('Hello! Tap to Play!', {
+      interrupt: true,
+      rate: 1.0,
+      pitch: 1.1,
+      language: 'en-IN',
+    });
+    void playSound('pop');
   };
 
   return (
@@ -331,11 +356,7 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
             {/* Left: 3D Mascot Illustration Card */}
             <Animated.View style={[styles.pcMascotCard, animatedMascotStyle]}>
               <Pressable
-                onPress={() => {
-                  unlockAudioContext();
-                  void playSound('pop');
-                  triggerVibration('selection');
-                }}
+                onPress={handleMascotTap}
                 style={({ pressed }) => [styles.mascotPressable, pressed && styles.cardPressed]}
                 accessibilityRole="image"
                 accessibilityLabel="Barnaby Bear and Friends"
@@ -465,11 +486,7 @@ export default function WelcomeIntroScreen({ onPlay }: WelcomeIntroScreenProps) 
           {/* 3D Mascot Duo Hero */}
           <Animated.View style={[styles.mobileMascotCard, animatedMascotStyle]}>
             <Pressable
-              onPress={() => {
-                unlockAudioContext();
-                void playSound('pop');
-                triggerVibration('selection');
-              }}
+              onPress={handleMascotTap}
               style={({ pressed }) => [styles.mascotPressable, pressed && styles.cardPressed]}
               accessibilityRole="image"
               accessibilityLabel="Barnaby Bear and Friends"

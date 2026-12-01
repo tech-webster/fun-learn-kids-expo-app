@@ -110,6 +110,7 @@ export function createDefaultSettings(): ParentSettings {
     showHints: true,
     autoAdvance: true,
     theme: 'system',
+    brightness: 1,
     reducedMotion: false,
     language: 'en-IN',
     updatedAt: new Date().toISOString(),
@@ -391,6 +392,7 @@ function normalizeSettings(value: unknown): ParentSettings {
     autoAdvance:
       typeof value.autoAdvance === 'boolean' ? value.autoAdvance : fallback.autoAdvance,
     theme,
+    brightness: clampNumber(value.brightness, 0.25, 1, fallback.brightness),
     reducedMotion:
       typeof value.reducedMotion === 'boolean'
         ? value.reducedMotion

@@ -9,11 +9,12 @@ import {
   View,
 } from 'react-native';
 
+import { prepareAudio } from '@/utils/audio';
 import { markSplashComplete } from '@/utils/splashState';
 import classes from './animated-icon.module.css';
 
-export const SPLASH_DISPLAY_DURATION_MS = 2000;
-export const SPLASH_EXIT_DURATION_MS = 550;
+export const SPLASH_DISPLAY_DURATION_MS = 900;
+export const SPLASH_EXIT_DURATION_MS = 350;
 const DURATION = 300;
 
 export function AnimatedSplashOverlay() {
@@ -30,6 +31,9 @@ export function AnimatedSplashOverlay() {
   };
 
   useEffect(() => {
+    // Pre-warm TTS voice cache while splash is displayed
+    void prepareAudio();
+
     // 1. Initial gentle scale entrance
     Animated.spring(scaleAnim, {
       toValue: 1.0,

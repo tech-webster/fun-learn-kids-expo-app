@@ -4,7 +4,7 @@
  * and an encouraging primary button to start playing.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -38,9 +38,11 @@ export type RoundWelcomeModalProps = {
   levelTitle?: string; // e.g. "Level 1: Alphabet Learning"
   roundTitle: string; // e.g. "Pop the Letter Bubbles!"
   roundSubtitle?: string; // e.g. "Listen carefully and pop the matching bubbles!"
+  welcomeHeading?: string; // e.g. "Round 1 of Level 1"
   instructions: RoundInstructionStep[];
   spokenPrompt?: string; // Spoken voice narration
   onStart: () => void;
+  onClose?: () => void;
   accentColor?: string; // e.g. "#4CAF50"
 };
 
@@ -51,9 +53,11 @@ export default function RoundWelcomeModal({
   levelTitle,
   roundTitle,
   roundSubtitle,
+  welcomeHeading,
   instructions,
   spokenPrompt,
   onStart,
+  onClose,
   accentColor = '#FF4081',
 }: RoundWelcomeModalProps) {
   const { width, height } = useWindowDimensions();
@@ -90,15 +94,21 @@ export default function RoundWelcomeModal({
     onStart();
   };
 
+  const handleClosePress = useCallback(() => {
+    void playSound('pop');
+    void stopSpeaking();
+    (onClose ?? onStart)();
+  }, [onClose, onStart]);
+
   // Hardware back button dismiss support on Android
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleStartPress();
+      handleClosePress();
       return true;
     });
     return () => sub.remove();
-  }, [visible]);
+  }, [visible, handleClosePress]);
 
   const handleReplayVoice = () => {
     void playSound('tap');
@@ -125,6 +135,21 @@ export default function RoundWelcomeModal({
         exiting={FadeOut.duration(200)}
         style={[styles.modalCard, { maxWidth: cardMaxWidth }]}
       >
+        {/* Top-right Close button */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close welcome popup"
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          onPress={handleClosePress}
+          style={({ pressed }) => [
+            styles.closeBtn,
+            pressed && styles.closeBtnPressed,
+          ]}
+          testID="round-welcome-close-button"
+        >
+          <Text style={styles.closeBtnText}>✕</Text>
+        </Pressable>
+
         {/* Top Sparkling Header Ribbon */}
         <View style={[styles.roundBadge, { backgroundColor: accentColor }]}>
           <Text style={styles.roundBadgeText}>
@@ -143,7 +168,9 @@ export default function RoundWelcomeModal({
         </View>
 
         {/* Main Welcome Title */}
-        <Text style={styles.welcomeTitle}>Welcome to Round {roundNumber}!</Text>
+        <Text style={styles.welcomeTitle}>
+          {welcomeHeading || `Welcome to Round ${roundNumber}!`}
+        </Text>
         <Text style={[styles.roundTitle, { color: accentColor }]}>{roundTitle}</Text>
 
         {roundSubtitle ? (
@@ -197,7 +224,7 @@ export default function RoundWelcomeModal({
           ]}
         >
           <Text style={styles.startBtnText}>
-            🚀 Let's Play Round {roundNumber}! 🎈
+            🚀 Let&apos;s Play Round {roundNumber}! 🎈
           </Text>
         </Pressable>
       </Animated.View>
@@ -216,6 +243,7 @@ const styles = StyleSheet.create({
     elevation: 99999,
   },
   modalCard: {
+    position: 'relative',
     width: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 28,
@@ -230,6 +258,33 @@ const styles = StyleSheet.create({
     elevation: 16,
     borderWidth: 3,
     borderColor: '#FFF',
+  },
+  closeBtn: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 20,
+    ...Platform.select({ web: { cursor: 'pointer' } }),
+  },
+  closeBtnPressed: {
+    transform: [{ scale: 0.92 }],
+    opacity: 0.85,
+    backgroundColor: '#E2E8F0',
+  },
+  closeBtnText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#334155',
+    lineHeight: 18,
+    textAlign: 'center',
   },
   roundBadge: {
     paddingHorizontal: 16,

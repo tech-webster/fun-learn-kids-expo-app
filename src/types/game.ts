@@ -264,6 +264,8 @@ export interface ParentSettings {
   /** Automatically move to the next item after a correct answer. */
   autoAdvance: boolean;
   theme: ThemePreference;
+  /** Screen brightness preference from 0.25 (dim) to 1.0 (full brightness). */
+  brightness: number;
   /** Honour the OS reduced-motion setting / disable big animations. */
   reducedMotion: boolean;
   /** Content language (only English ships today; supports en-IN). */
