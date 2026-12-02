@@ -1,5 +1,28 @@
 {
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
-  "cleanUrls": true
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/privacy-policy",
+      "destination": "/privacy"
+    },
+    {
+      "source": "/privacy-policy.html",
+      "destination": "/privacy"
+    },
+    {
+      "source": "/terms-of-service",
+      "destination": "/terms"
+    },
+    {
+      "source": "/terms-of-service.html",
+      "destination": "/terms"
+    },
+    {
+      "source": "/((?!_expo/|assets/).*)",
+      "destination": "/index"
+    }
+  ]
 }

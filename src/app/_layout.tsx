@@ -18,7 +18,11 @@ export default function TabLayout() {
   const [introVisible, setIntroVisible] = useState(isIntroActive());
   const [splashActive, setSplashActive] = useState(isSplashActive());
   const pathname = usePathname();
-  const isPrivacyPage = pathname === '/privacy' || pathname.startsWith('/privacy');
+  const isLegalPage =
+    pathname === '/privacy' ||
+    pathname.startsWith('/privacy') ||
+    pathname === '/terms' ||
+    pathname.startsWith('/terms');
 
   useEffect(() => {
     // Sync to the real intro state after mount (avoids SSR/client hydration mismatch)
@@ -35,8 +39,8 @@ export default function TabLayout() {
     };
   }, []);
 
-  const showIntro = introVisible && !isPrivacyPage;
-  const hideTabs = showIntro || isPrivacyPage;
+  const showIntro = introVisible && !isLegalPage;
+  const hideTabs = showIntro || isLegalPage;
 
   return (
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
@@ -45,18 +49,18 @@ export default function TabLayout() {
           styles.outerContainer,
           splashActive && styles.outerContainerSplash,
           isDark && styles.outerContainerDark,
-          isPrivacyPage && (isDark ? styles.privacyOuterDark : styles.privacyOuterLight),
+          isLegalPage && (isDark ? styles.privacyOuterDark : styles.privacyOuterLight),
         ]}
       >
         <View
           style={[
             styles.phoneFrame,
-            isPrivacyPage && styles.privacyFrame,
+            isLegalPage && styles.privacyFrame,
           ]}
         >
           <AppTabs hideTabs={hideTabs} />
           {showIntro && <WelcomeIntroScreen onPlay={() => setIntroVisible(false)} />}
-          {!isPrivacyPage && <AnimatedSplashOverlay />}
+          {!isLegalPage && <AnimatedSplashOverlay />}
           <BrightnessOverlay />
         </View>
       </View>

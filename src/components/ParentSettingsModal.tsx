@@ -390,6 +390,22 @@ export default function ParentSettingsModal({
           We may update these terms periodically to reflect new features and games. Continued use
           constitutes acceptance of any updated terms.
         </Text>
+
+        <Pressable
+          onPress={() => {
+            void playSound('tap');
+            void Linking.openURL('/terms');
+          }}
+          style={({ pressed }) => [
+            styles.primaryActionBtn,
+            { marginTop: 16 },
+            pressed && styles.itemPressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Open Public Terms of Service Web Page"
+        >
+          <Text style={styles.primaryActionText}>🌐 View Public Web Page</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
